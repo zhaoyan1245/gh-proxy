@@ -1,0 +1,37 @@
+# 依赖与构建产物
+node_modules/
+frontend/dist/
+frontend/node_modules/
+dist/
+site-dist/
+
+# 环境变量与密钥
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa*
+id_ed25519*
+
+# 日志与运行期数据
+*.log
+logs/
+usage.json
+stats.json
+
+# 备份与临时文件
+backup-*/
+*.bak
+*.bak-*
+*.tmp
+*.tar.gz
+
+# 编辑器 / 系统
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp

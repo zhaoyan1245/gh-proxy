@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <script>
+      (function () {
+        try {
+          var t = localStorage.getItem('gh-theme')
+          if (t !== 'light' && t !== 'dark') {
+            t = (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) ? 'light' : 'dark'
+          }
+          document.documentElement.dataset.theme = t
+          document.documentElement.style.colorScheme = t
+        } catch (e) {
+          document.documentElement.dataset.theme = 'dark'
+        }
+      })()
+    </script>
+    <title>GH-Proxy · GitHub 全球加速网关</title>
+    <meta name="description" content="GH-Proxy 是开源风格的 GitHub 加速反代网关，支持 Release 资产、Raw、Archive、Gist、Git Clone 与 GitHub REST API 流式转发，并提供 Docker Hub 镜像加速。" />
+    <meta name="keywords" content="GitHub 加速, GitHub Proxy, GitHub 代理, Release 下载加速, Git Clone 加速, Docker Hub 镜像, gh-proxy" />
+    <meta name="robots" content="index, follow" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0e1c2e" />
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f2f7fc" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="canonical" href="https://gh.gpt6666.org/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="GH-Proxy" />
+    <meta property="og:title" content="GH-Proxy · GitHub 全球加速网关" />
+    <meta property="og:description" content="Release 资产、Raw、Archive、Gist、Git Clone 与 REST API 流式转发，并提供 Docker Hub 镜像加速。" />
+    <meta property="og:url" content="https://gh.gpt6666.org/" />
+    <meta property="og:locale" content="zh_CN" />
+    <meta property="og:locale:alternate" content="en_US" />
+    <meta property="og:image" content="https://gh.gpt6666.org/og-image.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="GH-Proxy · GitHub 全球加速网关" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="GH-Proxy · GitHub 全球加速网关" />
+    <meta name="twitter:description" content="Release 资产、Raw、Archive、Gist、Git Clone 与 REST API 流式转发，并提供 Docker Hub 镜像加速。" />
+    <meta name="twitter:image" content="https://gh.gpt6666.org/og-image.png" />
+  </head>
+  <body>
+    <div id="app"></div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

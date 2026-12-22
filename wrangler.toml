@@ -1,0 +1,15 @@
+name = "gh-proxy-site"
+main = "worker.js"
+compatibility_date = "2025-09-01"
+
+# 静态页面（public/ 目录）由 Workers Assets 直接托管，无需另开 Pages
+[assets]
+directory = "./public"
+binding = "ASSETS"
+
+# 可选：给 api.github.com 提高配额（在 Dashboard -> Settings -> Variables 里加密添加）
+# [vars]
+# GH_TOKEN = ""
+
+[observability]
+enabled = true
