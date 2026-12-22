@@ -49,6 +49,7 @@ function fmtUptime(ms) {
 
 const CAT_ORDER = ['github', 'registry', 'sourceforge', 'sheet']
 const STATUS_ORDER = ['2xx', '3xx', '4xx', '5xx']
+const SEC_ORDER = ['hotlink', 'rate', 'busy', 'quota']
 
 // 双节点合并汇总
 const merged = computed(() => {
@@ -60,6 +61,8 @@ const merged = computed(() => {
   CAT_ORDER.forEach((k) => { byCategory[k] = sum(m?.byCategory, k) + sum(e?.byCategory, k) })
   const byStatus = {}
   STATUS_ORDER.forEach((k) => { byStatus[k] = sum(m?.byStatus, k) + sum(e?.byStatus, k) })
+  const security = {}
+  SEC_ORDER.forEach((k) => { security[k] = sum(m?.security, k) + sum(e?.security, k) })
   const len = base?.series?.length || 0
   const series = Array.from({ length: len }, (_, i) => ({
     t: base.series[i]?.t || 0,
@@ -72,6 +75,7 @@ const merged = computed(() => {
     bytes: sum(m, 'bytes') + sum(e, 'bytes'),
     byCategory,
     byStatus,
+    security,
     series,
   }
 })
@@ -79,6 +83,8 @@ const merged = computed(() => {
 const cats = computed(() => merged.value?.byCategory || {})
 const catTotal = computed(() => CAT_ORDER.reduce((a, k) => a + (cats.value[k] || 0), 0))
 const status = computed(() => merged.value?.byStatus || {})
+const security = computed(() => merged.value?.security || {})
+const blockTotal = computed(() => SEC_ORDER.reduce((a, k) => a + (security.value[k] || 0), 0))
 const trend = computed(() => merged.value?.series || [])
 const maxCount = computed(() => Math.max(1, ...trend.value.map((x) => x.count)))
 
@@ -183,6 +189,17 @@ onBeforeUnmount(() => clearInterval(timer))
     </div>
 
     <section class="panel">
+      <h2>{{ t.analytics.securityTitle }}<span class="panel-extra">{{ fmtNum(blockTotal) }}</span></h2>
+      <div class="sec-grid">
+        <div v-for="k in SEC_ORDER" :key="k" class="sec-item">
+          <span class="sec-num">{{ fmtNum(security[k]) }}</span>
+          <span class="sec-name">{{ t.analytics.security[k] }}</span>
+        </div>
+      </div>
+      <p class="anal-note">{{ t.analytics.securityNote }}</p>
+    </section>
+
+    <section class="panel">
       <h2>{{ t.analytics.trendTitle }}</h2>
       <div v-if="trend.length === 0" class="empty">{{ t.analytics.empty }}</div>
       <div v-else class="trend">
@@ -276,6 +293,13 @@ onBeforeUnmount(() => clearInterval(timer))
 .status-num { color: var(--text-1); font-size: 20px; font-weight: 700; }
 .status-name { color: var(--text-3); font-size: 12.5px; }
 
+.panel h2 { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.panel-extra { font-size: 13px; font-weight: 600; color: var(--text-3); font-variant-numeric: tabular-nums; }
+.sec-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+.sec-item { background: var(--bg-soft); border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 5px; }
+.sec-num { color: var(--text-1); font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.sec-name { color: var(--text-3); font-size: 12.5px; }
+
 .trend { display: flex; align-items: flex-end; gap: 3px; height: 150px; }
 .trend-col { flex: 1; display: flex; align-items: flex-end; height: 100%; }
 .trend-bar { width: 100%; border-radius: 4px 4px 2px 2px; background: linear-gradient(180deg, var(--brand-1), var(--brand-3)); min-height: 3px; }
@@ -289,11 +313,15 @@ onBeforeUnmount(() => clearInterval(timer))
   .stat-grid { grid-template-columns: repeat(2, 1fr); }
   .anal-panels { grid-template-columns: 1fr; }
 }
+@media (max-width: 900px) {
+  .sec-grid { grid-template-columns: repeat(2, 1fr); }
+}
 @media (max-width: 560px) {
   .analytics-wrap { margin: 28px auto 44px; padding: 0 16px; }
   .anal-head h1 { font-size: 25px; }
   .node-grid { grid-template-columns: 1fr; }
   .stat-grid { grid-template-columns: 1fr 1fr; gap: 10px; }
+  .sec-grid { grid-template-columns: repeat(2, 1fr); gap: 10px; }
   .bar-row { grid-template-columns: 92px 1fr 48px; gap: 9px; }
 }
 </style>

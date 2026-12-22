@@ -84,6 +84,13 @@ const CORS = {
   'access-control-expose-headers': '*',
 }
 
+// 本站页面 / API 的基础安全响应头（不叠加到透传下载流与 Registry 协议响应，避免改变二进制语义）
+const BASE_SEC_HEADERS = {
+  'x-content-type-options': 'nosniff',
+  'referrer-policy': 'strict-origin-when-cross-origin',
+  'x-frame-options': 'SAMEORIGIN',
+}
+
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
 }[c]))
@@ -244,7 +251,15 @@ const stats = {
   total: 0, ok: 0, error: 0, bytes: 0,
   byCategory: { github: 0, registry: 0, sourceforge: 0, sheet: 0 },
   byStatus: { '2xx': 0, '3xx': 0, '4xx': 0, '5xx': 0 },
+  // 安全拦截原因聚合（不含 IP / URL / UA）
+  security: { hotlink: 0, rate: 0, busy: 0, quota: 0 },
   minute: new Map() // 分钟键 -> 计数，仅保留最近 60 桶
+}
+
+function recordBlock(reason) {
+  if (stats.security && Object.prototype.hasOwnProperty.call(stats.security, reason)) {
+    stats.security[reason]++
+  }
 }
 
 function statCategoryFor(hostname) {
@@ -296,6 +311,7 @@ function statsSnapshot() {
     bytes: stats.bytes,
     byCategory: { ...stats.byCategory },
     byStatus: { ...stats.byStatus },
+    security: { ...stats.security },
     series
   }
 }
@@ -318,11 +334,213 @@ function cacheSet(key, value, ttl) {
 
 function json(res, status, obj) {
   res.writeHead(status, {
-    'content-type': 'application/json; charset=utf-8', ...CORS,
+    'content-type': 'application/json; charset=utf-8', ...CORS, ...BASE_SEC_HEADERS,
     'cache-control': 'no-store', 'x-proxy-by': 'gh-proxy-site',
   })
   res.end(JSON.stringify(obj))
 }
+
+// ================= 安全防护：防盗链 / 分层限流 / 并发与流量配额（纯内存，不落盘） =================
+// 原则：
+//  1) 空 Referer 与页面导航一律放行，避免误伤 git clone / docker pull / curl / 地址栏与外部分享链接；
+//  2) 防盗链只拦截现代浏览器明确的跨站“嵌入子资源”（被外站当图片/视频/脚本等 CDN 直链盗用）；
+//  3) IP 仅作为内存计数键，不写访问日志、不进聚合统计、不持久化，进程重启即清空。
+const SEC = {
+  enabled: process.env.SECURITY_ENABLED !== '0',
+  trustProxy: process.env.TRUST_PROXY !== '0',
+  ipHeader: (process.env.CLIENT_IP_HEADER || 'x-real-ip').toLowerCase(),
+  hotlink: process.env.HOTLINK_ENABLED !== '0',
+  hotlinkMode: (process.env.HOTLINK_MODE || 'block').toLowerCase() === 'log' ? 'log' : 'block',
+  hotlinkAllow: new Set(
+    (process.env.HOTLINK_ALLOW || '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean)
+  ),
+  ratePerMin: {
+    api: Number(process.env.RATE_API_PER_MIN || 60),
+    registry: Number(process.env.RATE_REGISTRY_PER_MIN || 240),
+    download: Number(process.env.RATE_DOWNLOAD_PER_MIN || 300),
+    static: Number(process.env.RATE_STATIC_PER_MIN || 600),
+  },
+  burstFactor: Number(process.env.RATE_BURST_FACTOR || 1.5),
+  maxConnPerIp: Number(process.env.MAX_DOWNLOAD_CONCURRENCY_PER_IP || 24),
+  maxGlobalStreams: Number(process.env.MAX_GLOBAL_STREAMS || 256),
+  // 每 IP 每个 UTC 日出站字节上限，0 表示关闭（默认关闭，避免误伤重度多线程下载）
+  dailyBytesPerIp: Number(process.env.DAILY_BYTES_PER_IP || 0),
+  whitelist: new Set(
+    (process.env.RATE_WHITELIST_IPS || '').split(',').map((s) => normalizeIp(s)).filter(Boolean)
+  ),
+}
+
+function normalizeIp(raw) {
+  let ip = String(raw || '').trim().toLowerCase()
+  if (!ip) return ''
+  if (/^\d+\.\d+\.\d+\.\d+:\d+$/.test(ip)) ip = ip.split(':')[0]
+  ip = ip.replace(/^\[|\]$/g, '')
+  if (ip.startsWith('::ffff:')) ip = ip.slice(7)
+  return ip
+}
+
+// 容器仅绑定宿主机回环、前置 OpenResty，因此默认信任反代写入的 X-Real-IP / XFF。
+// XFF 取最右侧（由可信反代追加的直连地址），左侧可被客户端伪造，不能取最左。
+function clientIp(req) {
+  if (!SEC.trustProxy) return normalizeIp(req.socket.remoteAddress)
+  const h = req.headers
+  if (SEC.ipHeader === 'x-forwarded-for') {
+    const parts = String(h['x-forwarded-for'] || '').split(',').map(normalizeIp).filter(Boolean)
+    if (parts.length) return parts[parts.length - 1]
+  }
+  const direct = normalizeIp(h[SEC.ipHeader])
+  if (direct) return direct
+  const xff = String(h['x-forwarded-for'] || '').split(',').map(normalizeIp).filter(Boolean)
+  if (xff.length) return xff[xff.length - 1]
+  return normalizeIp(req.socket.remoteAddress)
+}
+
+function isLoopbackIp(ip) {
+  return ip === '127.0.0.1' || ip === '::1' || ip === '::ffff:127.0.0.1'
+}
+
+// 令牌桶：允许短时突发，长期速率受限；key = ip|类别
+const rateBuckets = new Map()
+function rateLimit(ip, cls) {
+  const perMin = SEC.ratePerMin[cls] || SEC.ratePerMin.static
+  if (!perMin || perMin <= 0) return { ok: true }
+  const cap = Math.max(1, Math.round(perMin * SEC.burstFactor))
+  const ratePerMs = perMin / 60000
+  const now = Date.now()
+  const key = ip + '|' + cls
+  let b = rateBuckets.get(key)
+  if (!b) {
+    b = { tokens: cap, last: now }
+    rateBuckets.set(key, b)
+  } else {
+    b.tokens = Math.min(cap, b.tokens + (now - b.last) * ratePerMs)
+    b.last = now
+  }
+  if (b.tokens >= 1) {
+    b.tokens -= 1
+    return { ok: true }
+  }
+  return { ok: false, retryAfter: Math.max(1, Math.ceil((1 - b.tokens) / ratePerMs / 1000)) }
+}
+
+// 流式并发槽：单 IP 与全局两个上限；响应结束/中断都必须释放
+const connPerIp = new Map()
+let globalStreams = 0
+function acquireStream(ip) {
+  if (globalStreams >= SEC.maxGlobalStreams) return { ok: false, reason: 'global_busy' }
+  const n = connPerIp.get(ip) || 0
+  if (n >= SEC.maxConnPerIp) return { ok: false, reason: 'per_ip_busy' }
+  connPerIp.set(ip, n + 1)
+  globalStreams++
+  let released = false
+  return {
+    ok: true,
+    release() {
+      if (released) return
+      released = true
+      globalStreams = Math.max(0, globalStreams - 1)
+      const c = (connPerIp.get(ip) || 1) - 1
+      if (c <= 0) connPerIp.delete(ip)
+      else connPerIp.set(ip, c)
+    },
+  }
+}
+
+// 每 IP 每日出站字节（UTC 日），仅在 DAILY_BYTES_PER_IP>0 时计量
+const dailyBytes = new Map()
+function utcDay() { return Math.floor(Date.now() / 86400000) }
+function addOutBytes(ip, n) {
+  if (!SEC.dailyBytesPerIp || n <= 0) return
+  const d = utcDay()
+  let e = dailyBytes.get(ip)
+  if (!e || e.day !== d) { e = { day: d, bytes: 0 }; dailyBytes.set(ip, e) }
+  e.bytes += n
+}
+function dailyQuotaExceeded(ip) {
+  if (!SEC.dailyBytesPerIp) return false
+  const e = dailyBytes.get(ip)
+  return !!e && e.day === utcDay() && e.bytes >= SEC.dailyBytesPerIp
+}
+// 无侵入包装 res.write/end 统计实际下发字节（覆盖下载流与 Registry blob）
+function installByteMeter(res, ip) {
+  const count = (chunk) => {
+    try {
+      if (Buffer.isBuffer(chunk)) addOutBytes(ip, chunk.length)
+      else if (typeof chunk === 'string') addOutBytes(ip, Buffer.byteLength(chunk))
+    } catch { /* 计量失败不影响传输 */ }
+  }
+  const origWrite = res.write
+  res.write = function (chunk, ...args) { count(chunk); return origWrite.call(this, chunk, ...args) }
+  const origEnd = res.end
+  res.end = function (chunk, ...args) {
+    if (chunk && typeof chunk !== 'function') count(chunk)
+    return origEnd.apply(this, arguments)
+  }
+}
+
+// 防盗链：仅当“外站 Referer + 明确的嵌入型 Sec-Fetch-Dest”同时成立才判定。
+// 导航(document)、空 Referer、无 Sec-Fetch 头的旧客户端/命令行均不拦。
+const EMBED_DEST = new Set([
+  'image', 'media', 'audio', 'video', 'script', 'style', 'font',
+  'object', 'embed', 'iframe', 'track',
+])
+function refHostAllowed(refHost, selfHost) {
+  if (selfHost && refHost === selfHost) return true
+  for (const d of SEC.hotlinkAllow) {
+    if (d.startsWith('.')) {
+      if (refHost.endsWith(d) || refHost === d.slice(1)) return true
+    } else if (refHost === d) {
+      return true
+    }
+  }
+  return false
+}
+function hotlinkBlocked(req) {
+  if (!SEC.hotlink) return false
+  const ref = req.headers.referer
+  if (!ref) return false
+  let refHost = ''
+  try { refHost = new URL(ref).hostname.toLowerCase() } catch { return false }
+  if (!refHost) return false
+  const selfHost = String(req.headers.host || '').split(':')[0].toLowerCase()
+  if (refHostAllowed(refHost, selfHost)) return false
+  const dest = String(req.headers['sec-fetch-dest'] || '').toLowerCase()
+  return EMBED_DEST.has(dest)
+}
+
+function securityReject(res, kind, opts = {}) {
+  recordBlock(kind)
+  const retry = opts.retryAfter || 5
+  if (kind === 'hotlink') {
+    res.writeHead(403, {
+      'content-type': 'text/plain; charset=utf-8', ...CORS, ...BASE_SEC_HEADERS,
+      'cache-control': 'no-store',
+    })
+    return res.end('403 hotlink forbidden')
+  }
+  const status = kind === 'busy' ? 503 : 429
+  const error = kind === 'quota'
+    ? 'daily_quota_exceeded'
+    : kind === 'busy' ? 'too_many_concurrent_streams' : 'rate_limited'
+  res.writeHead(status, {
+    'content-type': 'application/json; charset=utf-8', ...CORS, ...BASE_SEC_HEADERS,
+    'retry-after': String(retry), 'cache-control': 'no-store',
+  })
+  res.end(JSON.stringify({ error, retry_after: retry }))
+}
+
+// 定期清理过期限流/日配额键，避免伪造大量 IP 撑爆内存
+const secCleanup = setInterval(() => {
+  const now = Date.now()
+  for (const [k, b] of rateBuckets) if (now - b.last > 10 * 60e3) rateBuckets.delete(k)
+  if (rateBuckets.size > 12000) {
+    let remove = rateBuckets.size - 10000
+    for (const k of rateBuckets.keys()) { rateBuckets.delete(k); if (--remove <= 0) break }
+  }
+  const d = utcDay()
+  for (const [ip, e] of dailyBytes) if (e.day !== d) dailyBytes.delete(ip)
+}, 5 * 60e3)
+if (typeof secCleanup.unref === 'function') secCleanup.unref()
 
 async function ghFetch(slug, path, accept = 'application/vnd.github+json') {
   const headers = { Accept: accept, 'User-Agent': 'gh-proxy-site' }
@@ -833,6 +1051,7 @@ function staticCacheControl(rel, ext) {
 }
 
 async function serveStatic(pathname, res) {
+  for (const [k, v] of Object.entries(BASE_SEC_HEADERS)) res.setHeader(k, v)
   const rel = decodeURIComponent(pathname).replace(/^\/+/, '')
   let file = rel ? path.join(SITE_DIR, rel) : path.join(SITE_DIR, 'index.html')
   // 无扩展名的路径按目录处理，补 index.html
@@ -864,11 +1083,53 @@ const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://placeholder')
 
   if (url.pathname === '/health') { res.writeHead(200, CORS); return res.end('ok') }
-  if (url.pathname.startsWith('/api/')) return handleApi(req, res, url)
-  if (url.pathname === '/v2' || url.pathname.startsWith('/v2/')) return handleRegistry(req, res, url)
   if (req.method === 'OPTIONS') { res.writeHead(204, CORS); return res.end() }
 
-  const target = parseTarget(req.url)
+  // ---- 路由分类与真实客户端 IP（IP 仅用于内存防护键，不写日志/统计） ----
+  const isApi = url.pathname.startsWith('/api/')
+  const isRegistry = url.pathname === '/v2' || url.pathname.startsWith('/v2/')
+  const target = (!isApi && !isRegistry) ? parseTarget(req.url) : null
+  const cls = isApi ? 'api' : isRegistry ? 'registry' : target ? 'download' : 'static'
+  const cat = isRegistry ? 'registry' : target ? statCategoryFor(target.hostname) : null
+  const ip = SEC.enabled ? clientIp(req) : ''
+  const trusted = !SEC.enabled || !ip || isLoopbackIp(ip) || SEC.whitelist.has(ip)
+
+  // 1) 分层速率限制 + 每 IP 日出站配额（仅大流量类）
+  if (SEC.enabled && !trusted) {
+    const rl = rateLimit(ip, cls)
+    if (!rl.ok) {
+      if (cat) recordStat(cat, 429)
+      return securityReject(res, 'rate', { retryAfter: rl.retryAfter })
+    }
+    if ((target || isRegistry) && dailyQuotaExceeded(ip)) {
+      if (cat) recordStat(cat, 429)
+      return securityReject(res, 'quota', { retryAfter: 3600 })
+    }
+  }
+
+  if (isApi) return handleApi(req, res, url)
+
+  // 2) 防盗链：仅拦截外站明确的嵌入子资源；导航/空 Referer/命令行已在判定内放行
+  if (SEC.enabled && target && SEC.hotlink && hotlinkBlocked(req)) {
+    if (SEC.hotlinkMode === 'block') {
+      recordStat(cat, 403)
+      return securityReject(res, 'hotlink')
+    }
+  }
+
+  // 3) 下载/Registry 流式并发槽与出站字节计量（短 JSON、静态页不占槽）
+  if (SEC.enabled && !trusted && (target || isRegistry)) {
+    const slot = acquireStream(ip)
+    if (!slot.ok) {
+      recordStat(cat, 503)
+      return securityReject(res, 'busy', { retryAfter: 10 })
+    }
+    res.once('finish', slot.release)
+    res.once('close', slot.release)
+    if (SEC.dailyBytesPerIp > 0) installByteMeter(res, ip)
+  }
+
+  if (isRegistry) return handleRegistry(req, res, url)
   if (!target) return serveStatic(url.pathname, res)
 
   const headers = {}
@@ -880,7 +1141,6 @@ const server = http.createServer(async (req, res) => {
     headers.authorization = 'token ' + process.env.GH_TOKEN
   }
 
-  const cat = statCategoryFor(target.hostname)
   let upstream
   try {
     upstream = await fetch(target, {
@@ -903,7 +1163,7 @@ const server = http.createServer(async (req, res) => {
     const body = noticePage(target, lang, upstream.status)
     recordStat(cat, upstream.status, body.length)
     res.writeHead(200, {
-      'content-type': 'text/html; charset=utf-8', ...CORS,
+      'content-type': 'text/html; charset=utf-8', ...CORS, ...BASE_SEC_HEADERS,
       'x-proxy-by': 'gh-proxy-site', 'cache-control': 'no-store',
     })
     return res.end(body)

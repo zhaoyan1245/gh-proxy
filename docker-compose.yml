@@ -13,9 +13,30 @@ services:
       SITE_DIR: "/app/dist"
       # 可选：填 GitHub PAT 可提高 api.github.com 配额，留空即可
       GH_TOKEN: ""
+      # —— 安全防护（纯内存，重启清空；SECURITY_ENABLED=0 可一键关闭）——
+      SECURITY_ENABLED: "${SECURITY_ENABLED:-1}"
+      # 防盗链：仅拦截外站把本站当图片/视频/脚本等嵌入子资源；空 Referer、导航、git/docker 放行
+      HOTLINK_ENABLED: "${HOTLINK_ENABLED:-1}"
+      HOTLINK_MODE: "${HOTLINK_MODE:-block}"          # block=拦截，log=仅观察（当前不落地日志）
+      HOTLINK_ALLOW: "${HOTLINK_ALLOW:-}"            # 额外允许的 Referer 域名，逗号分隔，.example.com 为后缀匹配
+      # 每 IP 每分钟请求数（令牌桶，允许约 1.5 倍突发）
+      RATE_API_PER_MIN: "${RATE_API_PER_MIN:-60}"
+      RATE_REGISTRY_PER_MIN: "${RATE_REGISTRY_PER_MIN:-240}"
+      RATE_DOWNLOAD_PER_MIN: "${RATE_DOWNLOAD_PER_MIN:-300}"
+      RATE_STATIC_PER_MIN: "${RATE_STATIC_PER_MIN:-600}"
+      # 单 IP 并发下载/镜像流数、全局流数
+      MAX_DOWNLOAD_CONCURRENCY_PER_IP: "${MAX_DOWNLOAD_CONCURRENCY_PER_IP:-24}"
+      MAX_GLOBAL_STREAMS: "${MAX_GLOBAL_STREAMS:-256}"
+      # 每 IP 每日出站字节上限（0=关闭；例如 53687091200 表示 50GiB）
+      DAILY_BYTES_PER_IP: "${DAILY_BYTES_PER_IP:-0}"
+      # 不限流的 IP（逗号分隔）；回环地址自动放行
+      RATE_WHITELIST_IPS: "${RATE_WHITELIST_IPS:-}"
     volumes:
       # Vue SPA 构建产物（frontend/dist），只读挂载
       - "./site-dist:/app/dist:ro"
+    # 流式转发不落地，但高并发连接缓冲仍会占内存；设上限避免拖垮宿主机
+    mem_limit: 512m
+    cpus: "1.0"
     security_opt:
       - no-new-privileges:true
     logging:

@@ -375,7 +375,10 @@ export const messages = {
       refresh: '刷新',
       empty: '暂无请求数据',
       cats: { github: 'GitHub', registry: 'Docker 镜像', sourceforge: 'SourceForge', sheet: '表格转 JSON' },
-      status: { '2xx': '2xx 成功', '3xx': '3xx 重定向', '4xx': '4xx 客户端', '5xx': '5xx 服务端' }
+      status: { '2xx': '2xx 成功', '3xx': '3xx 重定向', '4xx': '4xx 客户端', '5xx': '5xx 服务端' },
+      securityTitle: '安全拦截',
+      securityNote: '防护模块按原因聚合的拦截次数，仅做计数，不保存访问 IP、User-Agent 或目标地址；CF 边缘节点与平台级规则的拦截量以 Cloudflare 控制台统计为准。',
+      security: { hotlink: '防盗链', rate: '频率限制', busy: '并发限制', quota: '流量配额' }
     },
     footer: '© GH-Proxy · GitHub 全球加速网关',
     footerSource: '开源仓库',
@@ -766,7 +769,10 @@ export const messages = {
       refresh: 'Refresh',
       empty: 'No requests yet',
       cats: { github: 'GitHub', registry: 'Docker images', sourceforge: 'SourceForge', sheet: 'Sheets to JSON' },
-      status: { '2xx': '2xx success', '3xx': '3xx redirect', '4xx': '4xx client', '5xx': '5xx server' }
+      status: { '2xx': '2xx success', '3xx': '3xx redirect', '4xx': '4xx client', '5xx': '5xx server' },
+      securityTitle: 'Security blocks',
+      securityNote: 'Blocks aggregated by reason. Only counters are kept — no IPs, User-Agents or target URLs. Blocks on the CF edge node and platform rules are reported in the Cloudflare dashboard.',
+      security: { hotlink: 'Hotlink', rate: 'Rate limit', busy: 'Concurrency', quota: 'Traffic quota' }
     },
     footer: '© GH-Proxy · GitHub Acceleration Gateway',
     footerSource: 'Source Code',

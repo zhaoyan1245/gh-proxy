@@ -109,8 +109,36 @@ SITE_DIR=$PWD/frontend/dist PORT=18102 node server/node-proxy.mjs
 | `PORT` | `8080`（镜像内） | 监听端口；compose 映射到宿主机 `18083`。 |
 | `SITE_DIR` | `/app/dist` | 前端静态产物目录，不存在时仅提供 API。 |
 | `GH_TOKEN` | 空 | 可选的 GitHub PAT，用于提高 `api.github.com` 限额；**不要把带权限的 Token 提交到仓库**。 |
+| `SECURITY_ENABLED` | `1` | 安全防护总开关，设为 `0` 完全旁路（限流/防盗链/并发/配额全部关闭）。 |
+| `HOTLINK_ENABLED` | `1` | 防盗链开关。 |
+| `HOTLINK_MODE` | `block` | `block` 拦截跨站嵌入；`log` 为观察模式（当前不落地访问日志）。 |
+| `HOTLINK_ALLOW` | 空 | 额外允许的 Referer 域名，逗号分隔；以 `.` 开头按后缀匹配，如 `.example.com`。 |
+| `RATE_API_PER_MIN` | `60` | `/api/*` 每 IP 每分钟令牌数（约允许 1.5 倍突发）。 |
+| `RATE_REGISTRY_PER_MIN` | `240` | `/v2/*` Registry 请求速率。 |
+| `RATE_DOWNLOAD_PER_MIN` | `300` | 代理下载请求速率。 |
+| `RATE_STATIC_PER_MIN` | `600` | 静态资源请求速率。 |
+| `MAX_DOWNLOAD_CONCURRENCY_PER_IP` | `24` | 单 IP 同时进行的下载 / 镜像层流连接数。 |
+| `MAX_GLOBAL_STREAMS` | `256` | 全进程并发流上限，保护带宽与连接数。 |
+| `DAILY_BYTES_PER_IP` | `0` | 每 IP 每个 UTC 日出站字节上限，`0` 关闭；如 `53687091200` 为 50 GiB。 |
+| `RATE_WHITELIST_IPS` | 空 | 不限流的 IP，逗号分隔；回环地址自动放行。 |
+| `TRUST_PROXY` | `1` | 是否信任反代写入的 `X-Real-IP` / `X-Forwarded-For`。 |
+| `CLIENT_IP_HEADER` | `x-real-ip` | 取真实 IP 的优先头；设为 `x-forwarded-for` 时取 XFF 最右侧（可信反代追加的地址）。 |
 
-`GH_TOKEN` 可写在 `docker-compose.yml` 同级的 `.env` 或部署平台的密钥管理中，`.gitignore` 已默认忽略 `.env*`。
+`GH_TOKEN` 可写在 `docker-compose.yml` 同级的 `.env` 或部署平台的密钥管理中，`.gitignore` 已默认忽略 `.env*`。其余阈值同样可通过 `.env` 或 1Panel 环境变量覆盖。
+
+## 防盗链与防刷
+
+后端内置零依赖、纯内存的防护层（不写磁盘、不记录访问者 IP / UA / 具体 URL，重启计数清零）：
+
+- **防盗链**：仅当请求同时满足「外站 Referer」与「明确的嵌入型 `Sec-Fetch-Dest`（`image`/`video`/`script`/`iframe` 等）」时返回 `403`。浏览器地址栏与外站链接跳转（`Sec-Fetch-Dest: document`）、空 Referer、`git clone`、`docker pull`、`curl`/`wget` 等命令行一律放行，避免误伤正常分享与自动化使用。
+- **分层限流**：按真实客户端 IP 对 API、Registry、下载、静态资源分别使用令牌桶；超限返回 `429` 与 `Retry-After`。
+- **并发控制**：限制单 IP 与全局的流式下载 / 镜像层并发连接数，超限返回 `503`，响应结束或中断即释放槽位。
+- **流量配额（可选）**：设置 `DAILY_BYTES_PER_IP` 后按实际下发字节统计每 IP 日出站量，超额对新下载返回 `429`；默认关闭，避免影响多线程大文件下载。
+- **拦截原因计数**：各类拦截按原因累计到 `GET /api/stats` 的 `security` 字段（`hotlink` / `rate` / `busy` / `quota`），流量统计页直接展示；仍只做聚合计数，不保存 IP、UA 或目标地址。
+- **基础安全响应头**：本站页面与 `/api/*` 默认返回 `X-Content-Type-Options: nosniff`、`Referrer-Policy: strict-origin-when-cross-origin`、`X-Frame-Options: SAMEORIGIN`。下载透传流与 Registry 协议响应不叠加这些头，以免改变二进制内容或镜像协议语义。
+- **容器资源上限**：`docker-compose.yml` 默认配置 `mem_limit: 512m`、`cpus: "1.0"`，避免高并发连接缓冲拖垮宿主机，可按实际机器规格调整。
+
+> 服务位于 OpenResty 等反向代理之后时，需由反代设置 `X-Real-IP` 或 `X-Forwarded-For`，否则容器内看到的是网关地址，可能导致所有访客共享同一个限流桶。Docker 端口仅绑定 `127.0.0.1` 时可默认信任这些转发头；若直接暴露端口，应设置 `TRUST_PROXY=0`。
 
 ## 前端站点配置
 
@@ -171,6 +199,8 @@ npx wrangler secret put GH_TOKEN
 ```
 
 Worker 与 VPS 主站可作为双节点在前端切换；节点列表在 `frontend/src/config.js` 的 `NODES` 中维护。
+
+Worker 同样内置基于 `CF-Connecting-IP` 的防盗链与单 isolate 内存令牌桶，可用 `RATE_API_PER_MIN` / `RATE_REGISTRY_PER_MIN` / `RATE_DOWNLOAD_PER_MIN` / `RATE_STATIC_PER_MIN`、`HOTLINK_ALLOW`、`HOTLINK_ENABLED`、`SECURITY_ENABLED=0` 调整。受 Workers 模型限制，限流仅在单个 isolate 内近似生效，且被拦截请求不写 KV（避免被刷时放大写入量）；需要全局精确限流时，建议叠加 Cloudflare 平台的 Rate Limiting 与 Hotlink Protection 规则。
 
 ## 目录结构
 
