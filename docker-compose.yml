@@ -22,7 +22,17 @@ services:
       # 每 IP 每分钟请求数（令牌桶，允许约 1.5 倍突发）
       RATE_API_PER_MIN: "${RATE_API_PER_MIN:-60}"
       RATE_REGISTRY_PER_MIN: "${RATE_REGISTRY_PER_MIN:-240}"
+      RATE_NPM_PER_MIN: "${RATE_NPM_PER_MIN:-1200}"
+      RATE_SPEED_PER_MIN: "${RATE_SPEED_PER_MIN:-20}"
       RATE_DOWNLOAD_PER_MIN: "${RATE_DOWNLOAD_PER_MIN:-300}"
+      # 节点测速端点 /speedtest（内存生成，不回源）：默认/最大字节
+      SPEEDTEST_DEFAULT_BYTES: "${SPEEDTEST_DEFAULT_BYTES:-5242880}"
+      SPEEDTEST_MAX_BYTES: "${SPEEDTEST_MAX_BYTES:-26214400}"
+      # —— npm 只读镜像（/npm/）——
+      NPM_UPSTREAM: "${NPM_UPSTREAM:-https://registry.npmjs.org}"
+      # 元数据中 tarball 改写回的对外 origin；留空则按 X-Forwarded-* / Host 推导
+      NPM_PUBLIC_BASE: "${NPM_PUBLIC_BASE:-https://gh.gpt6666.org}"
+      NPM_META_MAX_BYTES: "${NPM_META_MAX_BYTES:-67108864}"
       RATE_STATIC_PER_MIN: "${RATE_STATIC_PER_MIN:-600}"
       # 单 IP 并发下载/镜像流数、全局流数
       MAX_DOWNLOAD_CONCURRENCY_PER_IP: "${MAX_DOWNLOAD_CONCURRENCY_PER_IP:-24}"

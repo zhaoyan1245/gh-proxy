@@ -92,7 +92,7 @@ function emptyStat() {
   return {
     startedAt: Date.now(),
     total: 0, ok: 0, error: 0, bytes: 0,
-    byCategory: { github: 0, registry: 0, sourceforge: 0 },
+    byCategory: { github: 0, registry: 0, speed: 0, sourceforge: 0 },
     byStatus: { '2xx': 0, '3xx': 0, '4xx': 0, '5xx': 0 },
     minute: {}
   }
@@ -192,6 +192,41 @@ function json(body, status = 200) {
   })
 }
 
+// ---------- 节点测速：边缘直接生成零字节流，不回源 ----------
+const SPEED_DEFAULT_BYTES = 5 * 1024 * 1024
+const SPEED_MAX_BYTES = 25 * 1024 * 1024
+const SPEED_CHUNK = 64 * 1024
+
+function speedBytes(url) {
+  let bytes = Number(url.searchParams.get('bytes') || SPEED_DEFAULT_BYTES)
+  if (!Number.isFinite(bytes) || bytes <= 0) bytes = SPEED_DEFAULT_BYTES
+  return Math.min(Math.floor(bytes), SPEED_MAX_BYTES)
+}
+
+function speedResponse(url, head = false) {
+  const bytes = speedBytes(url)
+  const headers = {
+    ...CORS,
+    'content-type': 'application/octet-stream',
+    'content-length': String(bytes),
+    'cache-control': 'no-store',
+    'x-content-type-options': 'nosniff',
+  }
+  if (head) return new Response(null, { headers })
+
+  const chunk = new Uint8Array(SPEED_CHUNK)
+  let sent = 0
+  const body = new ReadableStream({
+    pull(controller) {
+      const n = Math.min(SPEED_CHUNK, bytes - sent)
+      if (n > 0) controller.enqueue(n === SPEED_CHUNK ? chunk : chunk.subarray(0, n))
+      sent += n
+      if (sent >= bytes) controller.close()
+    },
+  })
+  return new Response(body, { headers })
+}
+
 // ---------- 边缘防护：防盗链 + 单 isolate 令牌桶（纯内存；拦截不写 KV） ----------
 // 说明：CF Worker 各 isolate 内存不共享，这里主要抑制单边缘实例内的突发与明确盗链；
 // 分布式/平台级限流建议另配 Cloudflare Rate Limiting 规则。被拦截请求不做 KV 写，避免被刷时放大写入量。
@@ -209,7 +244,7 @@ function edgeClientIp(request) {
 
 function edgeRateLimit(request, env, cls) {
   const envKey = 'RATE_' + cls.toUpperCase() + '_PER_MIN'
-  const fallback = cls === 'registry' ? 240 : cls === 'download' ? 300 : cls === 'api' ? 120 : 600
+  const fallback = cls === 'registry' ? 240 : cls === 'download' ? 300 : cls === 'api' ? 120 : cls === 'speed' ? 20 : 600
   const perMin = Number((env && env[envKey]) || fallback)
   if (!perMin || perMin <= 0) return 0
   const cap = Math.max(1, Math.round(perMin * 1.5))
@@ -525,8 +560,9 @@ export default {
 
     const isRegistry = url.pathname === '/v2' || url.pathname.startsWith('/v2/')
     const isStats = url.pathname === '/stats'
-    const target = (!isRegistry && !isStats) ? parseTarget(url) : null
-    const cls = isRegistry ? 'registry' : isStats ? 'api' : target ? 'download' : 'static'
+    const isSpeed = url.pathname === '/speedtest'
+    const target = (!isRegistry && !isStats && !isSpeed) ? parseTarget(url) : null
+    const cls = isRegistry ? 'registry' : isStats ? 'api' : isSpeed ? 'speed' : target ? 'download' : 'static'
 
     // 边缘速率兜底（可经 SECURITY_ENABLED=0 关闭）
     if (!env || env.SECURITY_ENABLED !== '0') {
@@ -535,6 +571,15 @@ export default {
     }
 
     if (isStats) return json(await statsSnapshot(env), 200)
+
+    // 节点测速：不回源、不缓存，仅计数请求
+    if (isSpeed) {
+      if (request.method !== 'GET' && request.method !== 'HEAD') {
+        return json({ error: 'method_not_allowed' }, 405)
+      }
+      ctx.waitUntil(bumpRequest(env, 'speed', 200))
+      return speedResponse(url, request.method === 'HEAD')
+    }
 
     // Registry V2 代理
     if (isRegistry) {

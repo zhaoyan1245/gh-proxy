@@ -249,7 +249,7 @@ const STAT_BUCKETS = 60
 const stats = {
   startedAt: Date.now(),
   total: 0, ok: 0, error: 0, bytes: 0,
-  byCategory: { github: 0, registry: 0, sourceforge: 0, sheet: 0 },
+  byCategory: { github: 0, registry: 0, npm: 0, speed: 0, sourceforge: 0, sheet: 0 },
   byStatus: { '2xx': 0, '3xx': 0, '4xx': 0, '5xx': 0 },
   // 安全拦截原因聚合（不含 IP / URL / UA）
   security: { hotlink: 0, rate: 0, busy: 0, quota: 0 },
@@ -357,6 +357,10 @@ const SEC = {
   ratePerMin: {
     api: Number(process.env.RATE_API_PER_MIN || 60),
     registry: Number(process.env.RATE_REGISTRY_PER_MIN || 240),
+    // npm install 单依赖树会并发大量元数据/tarball 请求，默认给更宽松的每 IP 速率
+    npm: Number(process.env.RATE_NPM_PER_MIN || 1200),
+    // 节点测速为大流量响应，速率阈值收紧，避免被刷出站流量
+    speed: Number(process.env.RATE_SPEED_PER_MIN || 20),
     download: Number(process.env.RATE_DOWNLOAD_PER_MIN || 300),
     static: Number(process.env.RATE_STATIC_PER_MIN || 600),
   },
@@ -1041,6 +1045,183 @@ async function handleRegistry(req, res, url) {
   pipeCounted(res, upstream, outHeaders, 'registry')
 }
 
+// ---------- npm Registry 只读镜像（包元数据 + tarball，改写 dist.tarball 回本站） ----------
+// 路径前缀：/npm/<pkg> | /npm/<pkg>/<version> | /npm/<pkg>/-/<tarball>.tgz | /npm/-/ping ...
+const NPM = {
+  upstream: (process.env.NPM_UPSTREAM || 'https://registry.npmjs.org').replace(/\/+$/, ''),
+  // 完整 packument 可能很大；超过该体积的 JSON 不做改写直接透传（其中 tarball 指回官方源，仅降级、不报错）
+  metaMaxBytes: Number(process.env.NPM_META_MAX_BYTES || 64 * 1024 * 1024),
+  // 对外可访问的源站 origin（含协议）；留空时按反代 X-Forwarded-* / Host 动态推导
+  publicBase: (process.env.NPM_PUBLIC_BASE || '').replace(/\/+$/, ''),
+}
+const NPM_KEEP_RES = new Set([
+  'content-type', 'cache-control', 'etag', 'last-modified',
+  'accept-ranges', 'content-range',
+])
+
+function npmPublicOrigin(req) {
+  if (NPM.publicBase) return NPM.publicBase
+  const proto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim() || 'https'
+  const host = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim()
+  return `${proto}://${host}`
+}
+
+function npmStreamHeaders(upstream) {
+  const out = {}
+  for (const k of NPM_KEEP_RES) {
+    const v = upstream.headers.get(k)
+    if (v != null) out[k] = v
+  }
+  // 存在传输层 content-encoding 时 undici 已自动解压，原始 content-length 与明文不符，需丢弃
+  if (!upstream.headers.get('content-encoding')) {
+    const len = upstream.headers.get('content-length')
+    if (len != null) out['content-length'] = len
+  }
+  return Object.assign(out, CORS, { 'x-proxy-by': 'gh-proxy-site' })
+}
+
+async function handleNpm(req, res, url) {
+  // 只读安装链路：仅放行 GET/HEAD；login/publish/audit 等写请求返回 405。
+  // npm install 后的 audit 请求失败只会产生警告，不影响依赖安装；前端 .npmrc 默认关闭 audit/fund。
+  if (req.method !== 'GET' && req.method !== 'HEAD') {
+    recordStat('npm', 405)
+    res.writeHead(405, {
+      'content-type': 'application/json; charset=utf-8', ...CORS, 'cache-control': 'no-store',
+    })
+    return res.end(JSON.stringify({
+      error: 'npm_read_only',
+      message: 'Only package metadata and tarball downloads are supported.',
+    }))
+  }
+
+  // 去掉 /npm 前缀，保留原始百分号编码（scoped 包为 @scope%2fname）与 query
+  const upstreamPath = url.pathname.replace(/^\/npm(?=\/|$)/, '') || '/'
+  const target = new URL(NPM.upstream + upstreamPath)
+  target.search = url.search
+
+  const headers = {}
+  for (const [k, v] of Object.entries(req.headers)) {
+    const lk = k.toLowerCase()
+    if (DROP_REQ.has(lk) || v === undefined) continue
+    headers[k] = v
+  }
+  if (!headers['user-agent']) headers['user-agent'] = 'gh-proxy-vps/1.0'
+
+  let upstream
+  try {
+    upstream = await fetch(target, { method: req.method, headers, redirect: 'follow' })
+  } catch (e) {
+    recordStat('npm', 502)
+    res.writeHead(502, { 'content-type': 'application/json; charset=utf-8', ...CORS })
+    return res.end(JSON.stringify({ error: 'npm_upstream_failed', detail: String(e.message || e) }))
+  }
+
+  const contentType = String(upstream.headers.get('content-type') || '')
+  const isJson = contentType.includes('application/json')
+
+  // 元数据 JSON：缓冲并把上游 registry origin 改写为本站 /npm。
+  // 否则 npm 依据 versions[].dist.tarball 里的绝对地址会直接回源 npmjs，包体加速不生效。
+  if (req.method === 'GET' && isJson) {
+    const declaredLen = Number(upstream.headers.get('content-length') || 0)
+    if (declaredLen && declaredLen > NPM.metaMaxBytes) {
+      return pipeCounted(res, upstream, npmStreamHeaders(upstream), 'npm')
+    }
+
+    let body
+    try {
+      body = Buffer.from(await upstream.arrayBuffer())
+    } catch (e) {
+      recordStat('npm', 502)
+      res.writeHead(502, { 'content-type': 'application/json; charset=utf-8', ...CORS })
+      return res.end(JSON.stringify({ error: 'npm_read_failed', detail: String(e.message || e) }))
+    }
+
+    if (body.length <= NPM.metaMaxBytes) {
+      const selfBase = npmPublicOrigin(req) + '/npm'
+      const upHttp = NPM.upstream.replace('https://', 'http://')
+      let text = body.toString('utf8')
+      if (text.includes(NPM.upstream)) text = text.split(NPM.upstream).join(selfBase)
+      if (upHttp !== NPM.upstream && text.includes(upHttp)) text = text.split(upHttp).join(selfBase)
+      body = Buffer.from(text, 'utf8')
+    }
+
+    const out = {}
+    for (const k of NPM_KEEP_RES) {
+      const v = upstream.headers.get(k)
+      if (v != null) out[k] = v
+    }
+    Object.assign(out, CORS, {
+      'x-proxy-by': 'gh-proxy-site',
+      'cache-control': upstream.ok ? 'public, max-age=60' : 'no-store',
+    })
+    recordStat('npm', upstream.status, body.length)
+    res.writeHead(upstream.status, out)
+    return res.end(body)
+  }
+
+  // tarball 与其他二进制：流式透传，不落地、不整体缓冲
+  pipeCounted(res, upstream, npmStreamHeaders(upstream), 'npm')
+}
+
+// ---------- 节点测速端点（不回源，内存零字节流，测客户端到本节点链路） ----------
+const SPEEDTEST = {
+  defaultBytes: Number(process.env.SPEEDTEST_DEFAULT_BYTES || 5 * 1024 * 1024),
+  maxBytes: Number(process.env.SPEEDTEST_MAX_BYTES || 25 * 1024 * 1024),
+  chunkBytes: 64 * 1024,
+}
+
+function handleSpeedTest(req, res, url) {
+  if (req.method !== 'GET' && req.method !== 'HEAD') {
+    recordStat('speed', 405)
+    res.writeHead(405, { 'content-type': 'application/json; charset=utf-8', ...CORS })
+    return res.end(JSON.stringify({ error: 'method_not_allowed' }))
+  }
+
+  let bytes = Number(url.searchParams.get('bytes') || SPEEDTEST.defaultBytes)
+  if (!Number.isFinite(bytes) || bytes <= 0) bytes = SPEEDTEST.defaultBytes
+  bytes = Math.min(Math.floor(bytes), SPEEDTEST.maxBytes)
+
+  res.writeHead(200, {
+    'content-type': 'application/octet-stream',
+    'content-length': String(bytes),
+    'content-encoding': 'identity',
+    'cache-control': 'no-store',
+    'x-content-type-options': 'nosniff',
+    ...CORS,
+    'x-proxy-by': 'gh-proxy-site',
+  })
+
+  if (req.method === 'HEAD') {
+    recordStat('speed', 200, 0)
+    return res.end()
+  }
+
+  const chunk = Buffer.alloc(SPEEDTEST.chunkBytes, 0)
+  let sent = 0
+  let settled = false
+  const finish = () => {
+    if (settled) return
+    settled = true
+    recordStat('speed', 200, sent)
+  }
+  res.once('finish', finish)
+  // 客户端主动中断时按已下发字节计数，并停止后续写入，避免空耗出站带宽
+  req.on('close', () => {
+    if (!settled) { settled = true; recordStat('speed', 200, sent) }
+  })
+
+  const writeMore = () => {
+    while (!settled && sent < bytes) {
+      const n = Math.min(chunk.length, bytes - sent)
+      const piece = n === chunk.length ? chunk : chunk.subarray(0, n)
+      sent += n
+      if (!res.write(piece)) { res.once('drain', writeMore); return }
+    }
+    if (!settled) res.end()
+  }
+  writeMore()
+}
+
 // 静态资源缓存策略：assets/ 下为 Vite 内容指纹文件（哈希文件名），长效 immutable；
 // HTML 与 robots/sitemap 不缓存，保证发版立即生效；根目录固定名图标/图片缓存一天。
 function staticCacheControl(rel, ext) {
@@ -1088,9 +1269,13 @@ const server = http.createServer(async (req, res) => {
   // ---- 路由分类与真实客户端 IP（IP 仅用于内存防护键，不写日志/统计） ----
   const isApi = url.pathname.startsWith('/api/')
   const isRegistry = url.pathname === '/v2' || url.pathname.startsWith('/v2/')
-  const target = (!isApi && !isRegistry) ? parseTarget(req.url) : null
-  const cls = isApi ? 'api' : isRegistry ? 'registry' : target ? 'download' : 'static'
-  const cat = isRegistry ? 'registry' : target ? statCategoryFor(target.hostname) : null
+  // 裸 /npm 与 /npm/ 是前端配置页（SPA）；只有 /npm/<registry 路径> 才是 npm 协议端点。
+  // npm 客户端始终请求 /npm/<pkg>、/npm/-/ping 等子路径，不会请求 registry 根。
+  const isNpm = /^\/npm\/.+/.test(url.pathname)
+  const isSpeed = url.pathname === '/speedtest'
+  const target = (!isApi && !isRegistry && !isNpm && !isSpeed) ? parseTarget(req.url) : null
+  const cls = isApi ? 'api' : isRegistry ? 'registry' : isNpm ? 'npm' : isSpeed ? 'speed' : target ? 'download' : 'static'
+  const cat = isRegistry ? 'registry' : isNpm ? 'npm' : isSpeed ? 'speed' : target ? statCategoryFor(target.hostname) : null
   const ip = SEC.enabled ? clientIp(req) : ''
   const trusted = !SEC.enabled || !ip || isLoopbackIp(ip) || SEC.whitelist.has(ip)
 
@@ -1101,7 +1286,7 @@ const server = http.createServer(async (req, res) => {
       if (cat) recordStat(cat, 429)
       return securityReject(res, 'rate', { retryAfter: rl.retryAfter })
     }
-    if ((target || isRegistry) && dailyQuotaExceeded(ip)) {
+    if ((target || isRegistry || isNpm || isSpeed) && dailyQuotaExceeded(ip)) {
       if (cat) recordStat(cat, 429)
       return securityReject(res, 'quota', { retryAfter: 3600 })
     }
@@ -1117,8 +1302,8 @@ const server = http.createServer(async (req, res) => {
     }
   }
 
-  // 3) 下载/Registry 流式并发槽与出站字节计量（短 JSON、静态页不占槽）
-  if (SEC.enabled && !trusted && (target || isRegistry)) {
+  // 3) 下载/Registry/npm tarball/测速流并发槽与出站字节计量（短 JSON、静态页不占槽）
+  if (SEC.enabled && !trusted && (target || isRegistry || isNpm || isSpeed)) {
     const slot = acquireStream(ip)
     if (!slot.ok) {
       recordStat(cat, 503)
@@ -1130,6 +1315,8 @@ const server = http.createServer(async (req, res) => {
   }
 
   if (isRegistry) return handleRegistry(req, res, url)
+  if (isNpm) return handleNpm(req, res, url)
+  if (isSpeed) return handleSpeedTest(req, res, url)
   if (!target) return serveStatic(url.pathname, res)
 
   const headers = {}

@@ -1,0 +1,15 @@
+{
+  "name": "gh-fast-worker",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "main": "worker.js",
+  "description": "GH-Proxy 的 Cloudflare Workers 边缘节点：GitHub / Registry / SourceForge 代理、节点测速与内存防护。",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "wrangler": "^3.90.0"
+  }
+}

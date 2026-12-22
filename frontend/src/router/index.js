@@ -4,6 +4,7 @@ import Home from '../views/Home.vue'
 import Guide from '../views/Guide.vue'
 import Faq from '../views/Faq.vue'
 import Docker from '../views/Docker.vue'
+import Npm from '../views/Npm.vue'
 import SourceForge from '../views/SourceForge.vue'
 import OpenSheet from '../views/OpenSheet.vue'
 import Legal from '../views/Legal.vue'
@@ -26,6 +27,7 @@ const routes = [
   { path: '/guide', name: 'guide', component: Guide, meta: { lang: 'zh' } },
   { path: '/faq', name: 'faq', component: Faq, meta: { lang: 'zh' } },
   { path: '/docker', name: 'docker', component: Docker, meta: { lang: 'zh' } },
+  { path: '/npm', name: 'npm', component: Npm, meta: { lang: 'zh' } },
   { path: '/sourceforge', name: 'sourceforge', component: SourceForge, meta: { lang: 'zh' } },
   { path: '/opensheet', name: 'opensheet', component: OpenSheet, meta: { lang: 'zh' } },
   { path: '/about', name: 'about', component: Legal, props: { pageKey: 'about' }, meta: { lang: 'zh' } },
@@ -36,6 +38,7 @@ const routes = [
   { path: '/en/guide', name: 'guide-en', component: Guide, meta: { lang: 'en' } },
   { path: '/en/faq', name: 'faq-en', component: Faq, meta: { lang: 'en' } },
   { path: '/en/docker', name: 'docker-en', component: Docker, meta: { lang: 'en' } },
+  { path: '/en/npm', name: 'npm-en', component: Npm, meta: { lang: 'en' } },
   { path: '/en/sourceforge', name: 'sourceforge-en', component: SourceForge, meta: { lang: 'en' } },
   { path: '/en/opensheet', name: 'opensheet-en', component: OpenSheet, meta: { lang: 'en' } },
   { path: '/en/about', name: 'about-en', component: Legal, props: { pageKey: 'about' }, meta: { lang: 'en' } },

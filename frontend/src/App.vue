@@ -41,6 +41,7 @@ watch(() => route.fullPath, () => { mobileOpen.value = false; closeDrop() })
 const serviceIcons = {
   github: 'M6 3v13 M6 19a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM18 8a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM6 16c0-3.3 2.7-5.5 6-5.5h6',
   docker: 'M12 2.5 3 7.5l9 5 9-5-9-5ZM3 12.5l9 5 9-5M3 17.5l9 5 9-5',
+  npm: 'M21 8 12 3 3 8v8l9 5 9-5V8Z M3 8l9 5 9-5 M12 13v8',
   download: 'M12 3v12 M7 10l5 5 5-5 M5 21h14',
   sheet: 'M4 4h16v16H4z M4 10.5h16 M4 15.5h16 M10 10.5v9.5',
   stats: 'M5 20V10 M12 20V4 M19 20v-7'

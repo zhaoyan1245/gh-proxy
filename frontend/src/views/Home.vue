@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import { useI18n } from '../i18n'
 import RepoParser from '../components/RepoParser.vue'
 import LinkConverter from '../components/LinkConverter.vue'
+import NodeSpeed from '../components/NodeSpeed.vue'
 
 const { lang, t } = useI18n()
 const prefix = computed(() => (lang.value === 'en' ? '/en' : ''))
@@ -30,6 +31,8 @@ const ecoCards = computed(() => t.value.eco.cards.map((c) => ({ ...c, to: prefix
 
   <LinkConverter />
 
+  <NodeSpeed />
+
   <section class="features">
     <div class="feature" v-for="(f, i) in t.features" :key="f.title">
       <div class="icon" v-html="icons[i]"></div>
@@ -55,7 +58,7 @@ const ecoCards = computed(() => t.value.eco.cards.map((c) => ({ ...c, to: prefix
 <style scoped>
 .eco { max-width: 1080px; margin: 34px auto 0; padding: 0 20px; }
 .eco-title { font-size: 19px; color: var(--text-1); margin: 0 0 16px; }
-.eco-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+.eco-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 14px; }
 .eco-card {
   position: relative; display: block; background: var(--card-bg); border: 1px solid var(--card-border);
   border-radius: 18px; padding: 18px 18px 16px; color: var(--text-1); text-decoration: none;

@@ -4,9 +4,23 @@ import { useRoute } from 'vue-router'
 export const messages = {
   zh: {
     nav: { home: '首页', guide: '使用指南', faq: '常见问题', docker: 'Docker', services: '加速服务', lang: 'English', themeDark: '切换到白天主题', themeLight: '切换到夜间主题', nodeLabel: '切换加速节点', openMenu: '打开菜单', closeMenu: '关闭菜单' },
+    speed: {
+      title: '节点测速',
+      run: '开始测速',
+      rerun: '重新测速',
+      running: '测速中…',
+      current: '当前节点',
+      ping: '延迟',
+      download: '下载速率',
+      testing: '测速中',
+      waiting: '等待中',
+      fail: '不可用',
+      note: '延迟取 3 次健康检查的最优值；下载速率通过拉取 5MB 内存测试数据估算，仅反映当前网络到该节点的链路，手动触发、不记录 IP。',
+    },
     services: [
       { to: '/', icon: 'github', title: 'GitHub 加速', desc: 'Release、Raw、Archive、Gist 与 Clone 代理下载' },
       { to: '/docker', icon: 'docker', title: 'Docker 镜像', desc: 'Docker Hub、GHCR、GCR、Quay 拉取加速' },
+      { to: '/npm', icon: 'npm', title: 'NPM 加速', desc: 'npm 包元数据与 tarball 下载代理' },
       { to: '/sourceforge', icon: 'download', title: 'SourceForge 下载', desc: '解析镜像重定向，大文件直链加速' },
       { to: '/opensheet', icon: 'sheet', title: '表格转 JSON', desc: '公开 Google Sheets 免认证转 JSON' },
       { to: '/analytics', icon: 'stats', title: '流量统计', desc: '实时请求、分类占比与近 60 分钟趋势' }
@@ -24,6 +38,7 @@ export const messages = {
       cards: [
         { to: '/', title: 'GitHub 加速', desc: 'Release、Raw、Archive、Gist 与 Clone 代理下载。' },
         { to: '/docker', title: 'Docker 镜像加速', desc: 'Docker Hub、GHCR、GCR、Quay 镜像拉取加速。' },
+        { to: '/npm', title: 'NPM 依赖加速', desc: 'npm 包元数据与 tarball 代理下载，完整性校验不变。' },
         { to: '/sourceforge', title: 'SourceForge 下载', desc: '解析镜像重定向，大文件直链加速。' },
         { to: '/opensheet', title: '表格转 JSON', desc: '公开 Google Sheets 免认证转为 JSON 接口。' }
       ]
@@ -111,6 +126,25 @@ export const messages = {
           code: '# Dockerfile\nFROM gh.gpt6666.org/v2/docker/node:20-alpine\n\n# docker-compose.yml\nimage: gh.gpt6666.org/v2/docker/redis:alpine\n\n# Podman\npodman pull gh.gpt6666.org/v2/docker/nginx:alpine'
         },
         {
+          title: 'npm 依赖加速',
+          nodeTable: true,
+          desc: '本站提供 npm registry 只读代理。把 registry 指向 /npm/ 后，包元数据与 tarball 均经香港主站转发，dist.integrity 校验原样保留；可视化配置与一键复制见「NPM 加速」页面（/npm）。该端点仅由主站 gh.gpt6666.org 提供，Cloudflare 边缘节点暂未开放 /npm。',
+          table: [
+            ['场景', '命令 / 配置'],
+            ['全局设置', 'npm config set registry https://gh.gpt6666.org/npm/'],
+            ['单次安装', 'npm install --registry=https://gh.gpt6666.org/npm/'],
+            ['项目 .npmrc', 'registry=https://gh.gpt6666.org/npm/'],
+            ['指定 scope', '@your-scope:registry=https://gh.gpt6666.org/npm/'],
+            ['验证版本', 'npm view nanoid version --registry=https://gh.gpt6666.org/npm/'],
+            ['恢复官方源', 'npm config set registry https://registry.npmjs.org/']
+          ],
+          list: [
+            '建议在项目 .npmrc 中同时设置 audit=false、fund=false；本站为只读镜像，登录、发布与 audit 等写请求会返回 405，但不影响依赖安装。',
+            'esbuild、puppeteer、electron、node-sass 等在 postinstall 阶段下载的预编译二进制不走 registry，需按各项目文档单独配置二进制镜像。',
+            'scoped 包（如 @babel/core）、npm ci 与 lockfile 均可正常使用；tarball 流式转发，不在服务端落盘。'
+          ]
+        },
+        {
           title: '加速节点',
           nodeTable: true,
           desc: '本站由两个节点提供服务，互为备用，用法与链接格式完全一致：',
@@ -146,6 +180,61 @@ export const messages = {
         '仅加速 Docker Hub；其他镜像仓库不在本站范围内。',
         '私有镜像请先在本机 docker login，凭据由 Docker 客户端管理，本站不落盘。',
         '镜像分层数据经流式转发，不在本站磁盘缓存；manifest 元数据仅在内存短暂保留。'
+      ],
+      copy: '复制',
+      copied: '已复制'
+    },
+    npm: {
+      title: 'NPM 加速',
+      subtitle: '把 npm registry 指向本站，安装依赖时的包元数据与 tarball 均经香港主站代理，integrity 完整性校验保持不变。',
+      endpointLabel: 'Registry 地址（主站节点）',
+      endpointNote: 'npm 安装会产生大量包体流量，该端点仅由香港主站 VPS 提供，Cloudflare 边缘节点暂未开放 /npm。',
+      steps: [
+        {
+          id: 'set',
+          title: '设置为全局默认源',
+          desc: '一条命令写入 npm 全局配置，之后所有 npm install 都走本站：',
+          code: 'npm config set registry https://gh.gpt6666.org/npm/'
+        },
+        {
+          id: 'once',
+          title: '仅单次安装使用',
+          desc: '不修改全局配置，只对本次命令生效：',
+          code: 'npm install --registry=https://gh.gpt6666.org/npm/'
+        },
+        {
+          id: 'rc',
+          title: '写入项目 .npmrc',
+          desc: '在项目根目录提交 .npmrc，团队与 CI 自动使用；本站为只读镜像，建议同时关闭会发起写请求的 audit 与 fund：',
+          code: 'registry=https://gh.gpt6666.org/npm/\naudit=false\nfund=false'
+        },
+        {
+          id: 'scope',
+          title: '仅让指定作用域走加速',
+          desc: '保留默认源，只把某个 scope 的包指向本站（适用于混合源场景）：',
+          code: '; .npmrc\n@your-scope:registry=https://gh.gpt6666.org/npm/'
+        },
+        {
+          id: 'verify',
+          title: '验证连通与版本查询',
+          desc: '能正常返回包版本即说明元数据链路正常：',
+          code: 'npm ping --registry=https://gh.gpt6666.org/npm/\nnpm view nanoid version --registry=https://gh.gpt6666.org/npm/'
+        },
+        {
+          id: 'restore',
+          title: '恢复官方源',
+          desc: '需要切回 npm 官方 registry 时执行：',
+          code: 'npm config set registry https://registry.npmjs.org/'
+        }
+      ],
+      binaryTitle: '二进制依赖的限制',
+      binaryDesc: 'esbuild、puppeteer、electron、node-sass 等包的预编译二进制是在安装脚本（postinstall）阶段从各自 CDN 或 GitHub Releases 下载的，不属于 registry 元数据与 tarball，本站不代理这部分流量。如需加速，可使用 npmmirror 维护的二进制镜像，具体环境变量以对应项目官方文档为准：',
+      binaryUrl: 'https://registry.npmmirror.com/-/binary/',
+      notes: [
+        '仅代理公共包的元数据与 tarball 下载，不支持登录、发布、私有包以及 audit 等写接口。',
+        'dist.integrity 与 shasum 原样透传，npm 仍会在本地校验下载包完整性。',
+        '元数据实时回源 registry.npmjs.org 并仅作 60 秒短缓存，tarball 流式转发、不在本站落盘。',
+        '依赖树较大时会消耗主站 VPS 出站流量；CI 环境建议使用项目级 .npmrc 与 npm ci，避免修改全局配置。'
       ],
       copy: '复制',
       copied: '已复制'
@@ -259,11 +348,23 @@ export const messages = {
         },
         {
           q: '支持哪些资源？',
-          a: 'GitHub：Release 资产、Raw、Archive、Gist、REST API、头像与仓库图片；Docker：Docker Hub、GHCR、GCR、Quay 镜像；另含 SourceForge 文件下载代理与公开 Google Sheets 转 JSON。GitHub 网页浏览、Actions 产物、私有仓库页面不在范围内。'
+          a: 'GitHub：Release 资产、Raw、Archive、Gist、REST API、头像与仓库图片；Docker：Docker Hub、GHCR、GCR、Quay 镜像；npm：公共包元数据与 tarball 只读加速（/npm/）；另含 SourceForge 文件下载代理与公开 Google Sheets 转 JSON。GitHub 网页浏览、Actions 产物、私有仓库页面不在范围内。'
         },
         {
           q: '镜像拉取返回 401 / 403 怎么办？',
           a: '公开镜像匿名即可拉取。401 多为镜像名缺 library/ 前缀或上游未开放；403 表示该镜像私有或需登录。私有镜像请先 docker login 对应上游，再走加速器；本站不保存你的登录凭据。GHCR / GCR / Quay 引用需带对应 registry 前缀（见指南「多 Registry 镜像前缀」）。'
+        },
+        {
+          q: '如何让 npm install 走本站加速？',
+          a: '把 npm registry 指向 https://gh.gpt6666.org/npm/ 即可：全局执行 npm config set registry https://gh.gpt6666.org/npm/，单次安装加 --registry=https://gh.gpt6666.org/npm/，或在项目 .npmrc 写入 registry=https://gh.gpt6666.org/npm/。完整示例见「NPM 加速」页（/npm）与使用指南「npm 依赖加速」章节。该端点仅由香港主站提供，Cloudflare 边缘节点暂不支持。'
+        },
+        {
+          q: '为什么 esbuild / puppeteer / electron 的二进制没有加速？',
+          a: '这些包的预编译二进制是在安装脚本（postinstall）阶段从各自 CDN 或 GitHub Releases 下载的，不属于 npm 包元数据与 tarball，registry 代理无法覆盖。需要按对应项目的文档单独配置二进制镜像地址；普通 JS 依赖仍正常走本站。'
+        },
+        {
+          q: 'npm 提示 audit 失败或返回 405，能发布包或用私有源吗？',
+          a: '本站是公共包只读镜像，不支持登录、发布、私有包以及 audit 等写接口，这些请求会返回 405。install 结束后的 audit 检查失败只是警告，不影响依赖安装；可在 .npmrc 设置 audit=false、fund=false 关闭。需要 npm publish、登录或安装私有包时，请切回官方 registry。'
         },
         {
           q: '下载大文件中断或超时怎么办？',
@@ -283,6 +384,7 @@ export const messages = {
           list: [
             'GitHub 资源：Release 资产、Raw 文件、Archive 源码包、Gist、REST API、头像与仓库图片代理下载',
             '容器镜像：Docker Hub、GHCR、GCR、Quay 镜像拉取加速',
+            'npm 依赖：公共 npm 包元数据与 tarball 只读代理加速',
             'SourceForge：解析镜像重定向，生成高速直链与命令',
             'OpenSheet：公开 Google Sheets 免认证转换为 JSON 接口'
           ]
@@ -374,7 +476,7 @@ export const messages = {
       offline: '离线 / 暂不可用',
       refresh: '刷新',
       empty: '暂无请求数据',
-      cats: { github: 'GitHub', registry: 'Docker 镜像', sourceforge: 'SourceForge', sheet: '表格转 JSON' },
+      cats: { github: 'GitHub', registry: 'Docker 镜像', npm: 'NPM 包', speed: '节点测速', sourceforge: 'SourceForge', sheet: '表格转 JSON' },
       status: { '2xx': '2xx 成功', '3xx': '3xx 重定向', '4xx': '4xx 客户端', '5xx': '5xx 服务端' },
       securityTitle: '安全拦截',
       securityNote: '防护模块按原因聚合的拦截次数，仅做计数，不保存访问 IP、User-Agent 或目标地址；CF 边缘节点与平台级规则的拦截量以 Cloudflare 控制台统计为准。',
@@ -387,6 +489,7 @@ export const messages = {
       guide: { title: '使用指南 · GH-Proxy', description: '在任意 GitHub 链接前拼接本站域名即可加速下载；涵盖 Release 资产、Raw、Archive、Gist、Git Clone 与 Git 全局改写的完整用法。' },
       faq: { title: '常见问题 · GH-Proxy', description: 'Releases 页面为何空白、断点续传与多线程下载、429 限流、私有仓库安全、缓存策略与支持资源范围等常见问题解答。' },
       docker: { title: 'Docker Hub 加速 · GH-Proxy', description: '将本站配置为 Docker Registry 镜像加速器，编辑 daemon.json 后重启 Docker，docker pull 自动经代理拉取镜像。' },
+      npm: { title: 'NPM 加速 · GH-Proxy', description: '将 npm registry 指向本站，代理包元数据与 tarball 下载，integrity 校验不变；仅支持公共包只读安装链路。' },
       sourceforge: { title: 'SourceForge 下载加速 · GH-Proxy', description: '解析 SourceForge 镜像重定向，生成直链 / Wget / cURL 加速命令，大文件支持断点续传。' },
       opensheet: { title: 'OpenSheet 表格转 JSON · GH-Proxy', description: '公开 Google Sheets 免认证转换为 JSON 接口，输入表格 ID 即可在线预览并复制 API 链接。' },
       about: { title: '关于服务 · GH-Proxy', description: '本站定位，提供的 GitHub、Docker、SourceForge 与表格转 JSON 加速服务，以及运行原则与安全机制说明。' },
@@ -398,9 +501,23 @@ export const messages = {
 
   en: {
     nav: { home: 'Home', guide: 'Guide', faq: 'FAQ', docker: 'Docker', services: 'Services', lang: '简体中文', themeDark: 'Switch to light theme', themeLight: 'Switch to dark theme', nodeLabel: 'Switch acceleration node', openMenu: 'Open menu', closeMenu: 'Close menu' },
+    speed: {
+      title: 'Node Speed Test',
+      run: 'Run test',
+      rerun: 'Test again',
+      running: 'Testing…',
+      current: 'Selected',
+      ping: 'Latency',
+      download: 'Download',
+      testing: 'Testing',
+      waiting: 'Waiting',
+      fail: 'Unavailable',
+      note: 'Latency is the best of 3 health checks; download speed is estimated from a 5MB in-memory payload. It reflects only your link to each node, runs on demand, and stores no IP.',
+    },
     services: [
       { to: '/', icon: 'github', title: 'GitHub proxy', desc: 'Proxy Release, Raw, Archive, Gist and Clone downloads' },
       { to: '/docker', icon: 'docker', title: 'Docker images', desc: 'Accelerate Docker Hub, GHCR, GCR, Quay pulls' },
+      { to: '/npm', icon: 'npm', title: 'npm mirror', desc: 'Proxy npm package metadata and tarball downloads' },
       { to: '/sourceforge', icon: 'download', title: 'SourceForge', desc: 'Resolve mirror redirects and direct downloads' },
       { to: '/opensheet', icon: 'sheet', title: 'Sheets to JSON', desc: 'Turn public Google Sheets into JSON without auth' },
       { to: '/analytics', icon: 'stats', title: 'Traffic stats', desc: 'Live requests, category share and last 60 min trend' }
@@ -418,6 +535,7 @@ export const messages = {
       cards: [
         { to: '/', title: 'GitHub proxy', desc: 'Proxy Release, Raw, Archive, Gist and Clone downloads.' },
         { to: '/docker', title: 'Docker image mirror', desc: 'Pull Docker Hub, GHCR, GCR and Quay images through the proxy.' },
+        { to: '/npm', title: 'npm mirror', desc: 'Proxy npm metadata and tarballs with integrity checks intact.' },
         { to: '/sourceforge', title: 'SourceForge mirror', desc: 'Resolve mirror redirects and accelerate large file direct links.' },
         { to: '/opensheet', title: 'Sheets to JSON', desc: 'Turn a public Google Sheet into a JSON API without auth.' }
       ]
@@ -505,6 +623,25 @@ export const messages = {
           code: '# Dockerfile\nFROM gh.gpt6666.org/v2/docker/node:20-alpine\n\n# docker-compose.yml\nimage: gh.gpt6666.org/v2/docker/redis:alpine\n\n# Podman\npodman pull gh.gpt6666.org/v2/docker/nginx:alpine'
         },
         {
+          title: 'npm dependency mirror',
+          nodeTable: true,
+          desc: 'This site provides a read-only npm registry proxy. Point your registry at /npm/ and both metadata and tarballs are relayed through the Hong Kong main node, with dist.integrity preserved as-is; see the npm page (/npm) for copy-ready snippets. This endpoint is served by the main node gh.gpt6666.org only; the Cloudflare edge node does not expose /npm yet.',
+          table: [
+            ['Scenario', 'Command / config'],
+            ['Set globally', 'npm config set registry https://gh.gpt6666.org/npm/'],
+            ['Single install', 'npm install --registry=https://gh.gpt6666.org/npm/'],
+            ['Project .npmrc', 'registry=https://gh.gpt6666.org/npm/'],
+            ['One scope only', '@your-scope:registry=https://gh.gpt6666.org/npm/'],
+            ['Check a version', 'npm view nanoid version --registry=https://gh.gpt6666.org/npm/'],
+            ['Restore official', 'npm config set registry https://registry.npmjs.org/']
+          ],
+          list: [
+            'Also set audit=false and fund=false in the project .npmrc. This is a read-only mirror: login, publish and audit writes return 405, but dependency installation is unaffected.',
+            'Prebuilt binaries downloaded during postinstall by esbuild, puppeteer, electron or node-sass do not go through the registry; configure their own binary mirrors per project docs.',
+            'Scoped packages (e.g. @babel/core), npm ci and lockfiles work normally; tarballs are streamed and never stored on disk.'
+          ]
+        },
+        {
           title: 'Acceleration nodes',
           nodeTable: true,
           desc: 'The service runs on two nodes that back each other up; usage and URL format are identical:',
@@ -540,6 +677,61 @@ export const messages = {
         'Docker Hub only; other registries are out of scope.',
         'For private images, run docker login on your machine first; credentials stay with the Docker client and are never stored here.',
         'Layers are streamed through without disk caching on this site; manifest metadata is kept in memory only briefly.'
+      ],
+      copy: 'Copy',
+      copied: 'Copied'
+    },
+    npm: {
+      title: 'npm Mirror',
+      subtitle: 'Point your npm registry here so package metadata and tarballs are relayed through the Hong Kong main node, with integrity verification unchanged.',
+      endpointLabel: 'Registry endpoint (main node)',
+      endpointNote: 'npm installs generate heavy tarball traffic; this endpoint is provided by the Hong Kong VPS only. The Cloudflare edge node does not expose /npm yet.',
+      steps: [
+        {
+          id: 'set',
+          title: 'Set as the global default registry',
+          desc: 'Write it into npm global config once; every later npm install uses this site:',
+          code: 'npm config set registry https://gh.gpt6666.org/npm/'
+        },
+        {
+          id: 'once',
+          title: 'Use for a single install',
+          desc: 'No global change; applies to this command only:',
+          code: 'npm install --registry=https://gh.gpt6666.org/npm/'
+        },
+        {
+          id: 'rc',
+          title: 'Commit a project .npmrc',
+          desc: 'Add .npmrc at the project root so teammates and CI use it automatically. This is a read-only mirror, so disable audit/fund write calls:',
+          code: 'registry=https://gh.gpt6666.org/npm/\naudit=false\nfund=false'
+        },
+        {
+          id: 'scope',
+          title: 'Route a single scope only',
+          desc: 'Keep the default registry and point just one scope here (mixed-source setups):',
+          code: '; .npmrc\n@your-scope:registry=https://gh.gpt6666.org/npm/'
+        },
+        {
+          id: 'verify',
+          title: 'Verify connectivity and metadata',
+          desc: 'A returned version means the metadata path works:',
+          code: 'npm ping --registry=https://gh.gpt6666.org/npm/\nnpm view nanoid version --registry=https://gh.gpt6666.org/npm/'
+        },
+        {
+          id: 'restore',
+          title: 'Restore the official registry',
+          desc: 'Switch back to the npm official registry:',
+          code: 'npm config set registry https://registry.npmjs.org/'
+        }
+      ],
+      binaryTitle: 'Native binary limitation',
+      binaryDesc: 'Prebuilt binaries for packages such as esbuild, puppeteer, electron and node-sass are downloaded from their own CDNs or GitHub Releases during postinstall scripts; they are not registry metadata or tarballs and are not proxied here. For mirrors, see the binaries maintained by npmmirror and check each project’s own documentation for the exact environment variables:',
+      binaryUrl: 'https://registry.npmmirror.com/-/binary/',
+      notes: [
+        'Only public package metadata and tarball downloads are supported; login, publish, private packages and audit writes are not.',
+        'dist.integrity and shasum are passed through unchanged, so npm still verifies package integrity locally.',
+        'Metadata is fetched live from registry.npmjs.org with a 60s short cache; tarballs are streamed and never stored on disk.',
+        'Large dependency trees consume main-node egress; in CI prefer a project-level .npmrc with npm ci instead of changing global config.'
       ],
       copy: 'Copy',
       copied: 'Copied'
@@ -653,11 +845,23 @@ export const messages = {
         },
         {
           q: 'What resources are supported?',
-          a: 'GitHub: release assets, Raw, Archive, Gist, REST API, avatars and repo images; Docker: Docker Hub, GHCR, GCR, Quay images; plus a SourceForge download proxy and public Google Sheets to JSON. GitHub web browsing, Actions artifacts and private repo pages are out of scope.'
+          a: 'GitHub: release assets, Raw, Archive, Gist, REST API, avatars and repo images; Docker: Docker Hub, GHCR, GCR, Quay images; npm: read-only acceleration for public package metadata and tarballs (/npm/); plus a SourceForge download proxy and public Google Sheets to JSON. GitHub web browsing, Actions artifacts and private repo pages are out of scope.'
         },
         {
           q: 'Pull returns 401 / 403, what now?',
           a: 'Public images pull anonymously. 401 usually means a missing library/ prefix or an unreleased image; 403 means the image is private or requires login. For private images, docker login to the upstream first, then use the mirror; this service never stores your credentials. GHCR / GCR / Quay references need their registry prefix (see "Multi-registry prefixes" in the guide).'
+        },
+        {
+          q: 'How do I route npm install through this mirror?',
+          a: 'Point the npm registry at https://gh.gpt6666.org/npm/: run npm config set registry https://gh.gpt6666.org/npm/ globally, add --registry=https://gh.gpt6666.org/npm/ for a single install, or commit registry=https://gh.gpt6666.org/npm/ in a project .npmrc. See the npm page (/npm) and the "npm dependency mirror" guide section for full examples. This endpoint is served by the Hong Kong main node only; the Cloudflare edge node does not support it yet.'
+        },
+        {
+          q: 'Why are esbuild / puppeteer / electron binaries not accelerated?',
+          a: 'Their prebuilt binaries are downloaded from their own CDNs or GitHub Releases during postinstall scripts, not as npm metadata or tarballs, so the registry proxy does not cover them. Configure each project’s binary mirror according to its own documentation; ordinary JavaScript dependencies still go through this site.'
+        },
+        {
+          q: 'npm reports audit failures or 405; can I publish or use private packages?',
+          a: 'This is a read-only mirror of public packages; login, publish, private packages and audit writes are not supported and return 405. A failed audit after install is only a warning and does not affect installation; set audit=false and fund=false in .npmrc to silence it. Switch back to the official registry for npm publish, login or private packages.'
         },
         {
           q: 'Large files drop or time out',
@@ -677,6 +881,7 @@ export const messages = {
           list: [
             'GitHub: proxy downloads for Release assets, Raw files, Archive tarballs, Gist, REST API, avatars and repo images',
             'Container images: accelerated pulls for Docker Hub, GHCR, GCR and Quay',
+            'npm dependencies: read-only proxy acceleration for public package metadata and tarballs',
             'SourceForge: resolve mirror redirects and build fast direct links and commands',
             'OpenSheet: convert public Google Sheets to a JSON API without authentication'
           ]
@@ -768,7 +973,7 @@ export const messages = {
       offline: 'Offline / unavailable',
       refresh: 'Refresh',
       empty: 'No requests yet',
-      cats: { github: 'GitHub', registry: 'Docker images', sourceforge: 'SourceForge', sheet: 'Sheets to JSON' },
+      cats: { github: 'GitHub', registry: 'Docker images', npm: 'npm packages', speed: 'Speed tests', sourceforge: 'SourceForge', sheet: 'Sheets to JSON' },
       status: { '2xx': '2xx success', '3xx': '3xx redirect', '4xx': '4xx client', '5xx': '5xx server' },
       securityTitle: 'Security blocks',
       securityNote: 'Blocks aggregated by reason. Only counters are kept — no IPs, User-Agents or target URLs. Blocks on the CF edge node and platform rules are reported in the Cloudflare dashboard.',
@@ -781,6 +986,7 @@ export const messages = {
       guide: { title: 'Guide · GH-Proxy', description: 'Prepend this site to any GitHub URL to accelerate downloads, covering Release assets, Raw, Archive, Gist, Git Clone and global git rewrite.' },
       faq: { title: 'FAQ · GH-Proxy', description: 'Why Releases pages look blank, resume and multi-threaded download, 429 throttling, private repo safety, caching policy and supported resources.' },
       docker: { title: 'Docker Hub Mirror · GH-Proxy', description: 'Register this site as a Docker registry mirror: edit daemon.json, restart Docker, and docker pull goes through the proxy automatically.' },
+      npm: { title: 'npm Mirror · GH-Proxy', description: 'Point npm at this site to proxy package metadata and tarballs with unchanged integrity checks; public read-only install path only.' },
       sourceforge: { title: 'SourceForge Mirror · GH-Proxy', description: 'Resolve SourceForge mirror redirects and build direct / Wget / cURL accelerated commands with resume support.' },
       opensheet: { title: 'OpenSheet Sheets to JSON · GH-Proxy', description: 'Convert a public Google Sheet to a JSON API without auth; paste the ID to preview and copy the API link.' },
       about: { title: 'About · GH-Proxy', description: 'What this site is, the GitHub, Docker, SourceForge and Sheets-to-JSON accelerators it offers, and its principles and security practices.' },

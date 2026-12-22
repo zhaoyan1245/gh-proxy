@@ -47,7 +47,7 @@ function fmtUptime(ms) {
   return parts.join(' ')
 }
 
-const CAT_ORDER = ['github', 'registry', 'sourceforge', 'sheet']
+const CAT_ORDER = ['github', 'registry', 'npm', 'speed', 'sourceforge', 'sheet']
 const STATUS_ORDER = ['2xx', '3xx', '4xx', '5xx']
 const SEC_ORDER = ['hotlink', 'rate', 'busy', 'quota']
 
