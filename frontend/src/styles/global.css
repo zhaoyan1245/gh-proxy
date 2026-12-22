@@ -247,6 +247,17 @@ button { font-family: inherit; }
 .drop-enter-active, .drop-leave-active { transition: opacity .16s ease, transform .16s ease; }
 .drop-enter-from, .drop-leave-to { opacity: 0; transform: translateY(-6px); }
 
+/* 移动端汉堡按钮：桌面默认隐藏，窄屏在媒体查询中显示 */
+.nav-burger {
+  display: none; align-items: center; justify-content: center; flex: none;
+  width: 38px; height: 38px; border-radius: 999px; cursor: pointer;
+  background: var(--chip-bg); border: 1px solid var(--border); color: var(--text-1);
+  transition: .18s;
+}
+.nav-burger:hover, .nav-burger.on { background: var(--hover-bg); }
+.mmenu-enter-active, .mmenu-leave-active { transition: opacity .18s ease, transform .18s ease; }
+.mmenu-enter-from, .mmenu-leave-to { opacity: 0; transform: translateY(-8px) scale(.99); }
+
 /* Hero */
 .hero { padding: 56px 0 8px; text-align: center; }
 .hero-title {
@@ -358,7 +369,53 @@ button { font-family: inherit; }
 
 @media (max-width: 760px) {
   .app-shell { padding: 0 16px; }
-  .topnav { padding: 12px 12px 0; }
+  .topnav { padding: 10px 12px 0; }
+
+  /* 移动端导航：左 Logo+名称，右汉堡，点击展开折叠面板 */
+  .dock {
+    width: 100%; max-width: 560px; margin: 0 auto;
+    justify-content: space-between; gap: 8px;
+    border-radius: 20px; padding: 6px 8px;
+  }
+  .brand { padding: 6px 8px 6px 6px; font-size: 14.5px; }
+  .brand-logo { width: 22px; height: 22px; }
+  .topnav-links { display: none; }
+  .nav-burger { display: inline-flex; }
+
+  .mobile-panel {
+    position: absolute; top: calc(100% + 6px); left: 12px; right: 12px;
+    max-width: 560px; margin: 0 auto; z-index: 40;
+    display: flex; flex-direction: column; gap: 2px;
+    padding: 8px; border-radius: 20px;
+    background: var(--menu-bg);
+    border: 1px solid var(--card-border);
+    box-shadow: var(--dock-shadow);
+    backdrop-filter: blur(18px) saturate(150%);
+    -webkit-backdrop-filter: blur(18px) saturate(150%);
+    max-height: calc(100dvh - 84px); overflow-y: auto;
+  }
+  .m-link {
+    display: flex; align-items: center; gap: 12px;
+    padding: 12px 14px; border-radius: 14px;
+    font-size: 15px; color: var(--text-1); text-decoration: none;
+  }
+  .m-link:active, .m-link:hover, .m-link.active { background: var(--active-bg); text-decoration: none; }
+  .m-service-title { font-weight: 600; }
+  .m-group {
+    padding: 12px 14px 6px; font-size: 12px; font-weight: 600;
+    color: var(--text-3); letter-spacing: .04em;
+  }
+  .m-actions {
+    display: flex; align-items: center; gap: 8px;
+    margin-top: 6px; padding: 10px 6px 4px;
+    border-top: 1px solid var(--border);
+  }
+  .m-actions .node-switch { flex: 1 1 auto; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+  .m-actions .node-switch::-webkit-scrollbar { display: none; }
+  .m-actions .node-switch button { flex: 1 0 auto; padding: 9px 12px; }
+  .m-actions .lang-switch { padding: 9px 13px; }
+  .m-actions .theme-switch { width: 38px; height: 38px; }
+
   .hero { padding: 36px 0 4px; }
   .hero-title { font-size: 32px; }
   .hero-sub { font-size: 16px; }
@@ -375,12 +432,6 @@ button { font-family: inherit; }
 @media (max-width: 600px) {
   .features { grid-template-columns: 1fr; gap: 12px; margin: 24px 0; }
   .feature { padding: 18px; }
-  .dock { gap: 4px; padding: 5px; max-width: 100%; flex-wrap: wrap; justify-content: center; row-gap: 6px; }
-  .brand { padding: 6px 10px 6px 6px; font-size: 14px; }
-  .brand-logo { width: 21px; height: 21px; }
-  .topnav-links { flex-wrap: wrap; justify-content: center; }
-  .topnav-links a, .lang-switch { padding: 7px 10px; font-size: 12.5px; }
-  .theme-switch { width: 32px; height: 32px; }
   .hero-title { font-size: 28px; }
   .hero-tagline { font-size: 14px; }
   .hero-actions .btn { width: 100%; justify-content: center; }

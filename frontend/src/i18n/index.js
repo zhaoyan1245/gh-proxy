@@ -3,7 +3,7 @@ import { useRoute } from 'vue-router'
 
 export const messages = {
   zh: {
-    nav: { home: '首页', guide: '使用指南', faq: '常见问题', docker: 'Docker', services: '加速服务', lang: 'English', themeDark: '切换到白天主题', themeLight: '切换到夜间主题', nodeLabel: '切换加速节点' },
+    nav: { home: '首页', guide: '使用指南', faq: '常见问题', docker: 'Docker', services: '加速服务', lang: 'English', themeDark: '切换到白天主题', themeLight: '切换到夜间主题', nodeLabel: '切换加速节点', openMenu: '打开菜单', closeMenu: '关闭菜单' },
     services: [
       { to: '/', icon: 'github', title: 'GitHub 加速', desc: 'Release、Raw、Archive、Gist 与 Clone 代理下载' },
       { to: '/docker', icon: 'docker', title: 'Docker 镜像', desc: 'Docker Hub、GHCR、GCR、Quay 拉取加速' },
@@ -397,7 +397,7 @@ export const messages = {
   },
 
   en: {
-    nav: { home: 'Home', guide: 'Guide', faq: 'FAQ', docker: 'Docker', services: 'Services', lang: '简体中文', themeDark: 'Switch to light theme', themeLight: 'Switch to dark theme', nodeLabel: 'Switch acceleration node' },
+    nav: { home: 'Home', guide: 'Guide', faq: 'FAQ', docker: 'Docker', services: 'Services', lang: '简体中文', themeDark: 'Switch to light theme', themeLight: 'Switch to dark theme', nodeLabel: 'Switch acceleration node', openMenu: 'Open menu', closeMenu: 'Close menu' },
     services: [
       { to: '/', icon: 'github', title: 'GitHub proxy', desc: 'Proxy Release, Raw, Archive, Gist and Clone downloads' },
       { to: '/docker', icon: 'docker', title: 'Docker images', desc: 'Accelerate Docker Hub, GHCR, GCR, Quay pulls' },
