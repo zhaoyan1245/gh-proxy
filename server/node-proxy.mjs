@@ -11,9 +11,23 @@ import { Readable } from 'node:stream'
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { createAdmin } from './admin.mjs'
+import { createMailer } from './mail.mjs'
+import { createAdsStore } from './ads.mjs'
+import { createStatsHistory } from './stats-history.mjs'
+import { createAnnouncementStore } from './announcement.mjs'
+import { createMonitor } from './monitor.mjs'
+import { createOps } from './ops.mjs'
+import { handleGo } from './go.mjs'
 
 const PORT = Number(process.env.PORT || 8080)
 const SITE_DIR = process.env.SITE_DIR || path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'dist')
+const mailer = createMailer()
+const ads = createAdsStore()
+const statsHistory = createStatsHistory()
+const announcement = createAnnouncementStore()
+const monitor = createMonitor({ mailer })
+const ops = createOps({ mailer, monitor, getDailyBytes: () => statsHistory.list(1)[0]?.bytes || 0 })
 
 const ALLOW_HOSTS = new Set([
   'github.com', 'api.github.com', 'codeload.github.com',
@@ -192,6 +206,254 @@ function noticePage(target, lang, upstreamStatus) {
 </html>`
 }
 
+function wantsHtml(req) {
+  if (!req || req.method !== 'GET') return false
+  const dest = String(req.headers['sec-fetch-dest'] || '').toLowerCase()
+  if (dest && dest !== 'document' && dest !== 'iframe' && dest !== 'empty') return false
+  const accept = String(req.headers.accept || '').toLowerCase()
+  return accept.includes('text/html')
+}
+
+function looksLikeProxyPath(pathname) {
+  let p = String(pathname || '').replace(/^\/+/, '')
+  try { p = decodeURIComponent(p) } catch { /* keep raw */ }
+  if (!p) return false
+  if (/^https?:\/\//i.test(p)) return true
+  return /^[a-z0-9-]+(?:\.[a-z0-9-]+)+\//i.test(p)
+}
+
+const ERROR_COPY = {
+  invalid_target: {
+    status: 400,
+    zh: {
+      title: '不支持的目标地址',
+      desc: '这个链接不是本站支持的加速资源，或地址格式不正确。',
+      hints: ['仅加速 GitHub Release、Raw、源码压缩包、Gist、Git Clone 与 SourceForge 等下载资源', 'GitHub 仓库主页或 Release 说明等 HTML 网页不会被代理', '可回到首页粘贴原始资源链接，自动生成正确的加速地址'],
+    },
+    en: {
+      title: 'Unsupported target URL',
+      desc: 'This URL is not a supported downloadable resource, or the address is malformed.',
+      hints: ['Only GitHub Release, Raw, source archives, Gist, Git Clone and SourceForge downloads are supported', 'HTML pages such as repository or release notes are not proxied', 'Go back to the home page and paste the original asset link to generate a valid accelerated URL'],
+    },
+  },
+  not_found: {
+    status: 404,
+    zh: {
+      title: '页面不存在',
+      desc: '你访问的页面不存在，可能链接已失效或输入有误。',
+      hints: ['检查地址是否完整正确', '回到首页重新生成加速链接', '如果问题持续出现，可查看服务状态页'],
+    },
+    en: {
+      title: 'Page not found',
+      desc: 'The page you requested does not exist. The link may be outdated or mistyped.',
+      hints: ['Check that the address is complete and correct', 'Return to the home page to build a new accelerated link', 'Check the status page if the problem persists'],
+    },
+  },
+  rate_limited: {
+    status: 429,
+    zh: {
+      title: '请求过于频繁',
+      desc: '当前网络在短时间内发起了较多请求，已触发全站速率限制。',
+      hints: ['请稍等片刻后重试', '避免使用多线程工具在短时间内建立大量并发连接', '使用下载工具时建议适当降低并发线程数'],
+    },
+    en: {
+      title: 'Too many requests',
+      desc: 'Your network has sent too many requests in a short period and hit the site rate limit.',
+      hints: ['Wait a moment before retrying', 'Avoid opening a large number of parallel connections in a short time', 'If you use a download manager, reduce its concurrent connection count'],
+    },
+  },
+  daily_quota: {
+    status: 429,
+    zh: {
+      title: '今日流量额度已用尽',
+      desc: '当前 IP 今日通过本站转发的流量已达到单日上限。',
+      hints: ['额度会在次日恢复，请稍后再试', '如需下载大文件，建议更换网络或分时段下载', '查看服务状态页了解服务运行情况'],
+    },
+    en: {
+      title: 'Daily traffic quota reached',
+      desc: 'This IP address has reached its daily outbound traffic limit for this proxy.',
+      hints: ['The quota resets on the next day', 'For large downloads, try another network or come back later', 'Visit the status page to check service availability'],
+    },
+  },
+  busy: {
+    status: 503,
+    zh: {
+      title: '当前下载并发已满',
+      desc: '本站当前正在处理的下载连接较多，暂时没有空闲的转发通道。',
+      hints: ['请等待几秒后重试', '关闭不必要的并发下载任务', '查看服务状态页确认节点状态'],
+    },
+    en: {
+      title: 'Too many active downloads',
+      desc: 'The proxy is handling many active streams right now and has no free forwarding slot.',
+      hints: ['Retry after a few seconds', 'Close unnecessary parallel download tasks', 'Check the status page for node availability'],
+    },
+  },
+  blocked: {
+    status: 403,
+    zh: {
+      title: '访问已被限制',
+      desc: '当前来源 IP 已被本站安全策略拦截。',
+      hints: ['请确认网络环境是否正常', '如果属于误拦截，请联系站点管理员处理', '查看服务状态页确认服务状态'],
+    },
+    en: {
+      title: 'Access restricted',
+      desc: 'This source IP has been blocked by the site security policy.',
+      hints: ['Check your network environment', 'Contact the site administrator if you believe this is a mistake', 'Visit the status page for service availability'],
+    },
+  },
+  upstream_failed: {
+    status: 502,
+    zh: {
+      title: '无法连接上游服务',
+      desc: '代理节点暂时无法连接目标资源所在的服务器，可能是上游网络波动或目标地址不可达。',
+      hints: ['请稍后重试', '确认原始链接可以在浏览器中正常访问', '查看服务状态页确认上游服务状态'],
+    },
+    en: {
+      title: 'Upstream connection failed',
+      desc: 'The proxy could not reach the server hosting the requested resource. The upstream network may be unstable or the target unreachable.',
+      hints: ['Retry in a moment', 'Make sure the original URL works in a browser', 'Check the status page for upstream availability'],
+    },
+  },
+  upstream_not_found: {
+    status: 404,
+    zh: {
+      title: '资源不存在或无权访问',
+      desc: '上游返回 404。目标文件可能已被删除、链接有误，或者属于私有仓库但未携带访问凭据。',
+      hints: ['检查仓库、分支、标签或文件名是否拼写正确', '私有仓库需要在链接中携带 Token，或改用 git clone 方式', 'GitHub 对私有资源通常返回 404，以隐藏其是否存在'],
+    },
+    en: {
+      title: 'Resource not found or private',
+      desc: 'The upstream returned 404. The file may have been removed, the URL may be wrong, or it belongs to a private repository without credentials.',
+      hints: ['Verify the repository, branch, tag and file name', 'Private repositories need a token in the URL, or use git clone', 'GitHub commonly returns 404 for private resources to avoid revealing their existence'],
+    },
+  },
+  upstream_forbidden: {
+    status: 403,
+    zh: {
+      title: '上游拒绝访问',
+      desc: '上游服务器返回 403，当前请求没有权限访问该资源。',
+      hints: ['确认资源是否为私有或需要登录凭据', '检查链接中的 Token 是否有效、是否具有对应权限', '稍后重试或查看服务状态页'],
+    },
+    en: {
+      title: 'Upstream access denied',
+      desc: 'The upstream server returned 403 and refused access to this resource.',
+      hints: ['Check whether the resource is private or requires credentials', 'Verify that the token in the URL is valid and has permission', 'Retry later or check the status page'],
+    },
+  },
+  upstream_rate: {
+    status: 429,
+    zh: {
+      title: '上游服务限流',
+      desc: '目标服务（如 GitHub API）当前对该请求进行了限流。',
+      hints: ['请稍后重试', '避免短时间内频繁调用 API', '查看服务状态页确认上游状态'],
+    },
+    en: {
+      title: 'Upstream rate limited',
+      desc: 'The target service (such as the GitHub API) is currently rate limiting this request.',
+      hints: ['Retry later', 'Avoid calling APIs repeatedly in a short period', 'Check the status page for upstream status'],
+    },
+  },
+  upstream_status: {
+    status: 502,
+    zh: {
+      title: '上游服务暂时异常',
+      desc: '目标服务器返回了错误状态，暂时无法完成请求。',
+      hints: ['请稍后重试', '确认原始链接是否有效', '查看服务状态页确认上游服务状态'],
+    },
+    en: {
+      title: 'Upstream service error',
+      desc: 'The target server returned an error status and the request could not be completed.',
+      hints: ['Retry later', 'Verify that the original URL is valid', 'Check the status page for upstream status'],
+    },
+  },
+  generic: {
+    status: 500,
+    zh: {
+      title: '请求处理失败',
+      desc: '处理本次请求时出现了异常。',
+      hints: ['请稍后重试', '如果问题持续出现，可查看服务状态页'],
+    },
+    en: {
+      title: 'Request failed',
+      desc: 'Something went wrong while processing this request.',
+      hints: ['Retry in a moment', 'Check the status page if the problem persists'],
+    },
+  },
+}
+
+function buildErrorPage(req, kind, opts = {}) {
+  const item = ERROR_COPY[kind] || ERROR_COPY.generic
+  const lang = detectLang(req, new URL(req.url || '/', 'http://placeholder'))
+  const copy = item[lang] || item.zh
+  const status = Number(opts.status) || item.status
+  const hints = (copy.hints || []).map((x) => `<li>${esc(x)}</li>`).join('')
+  const retry = Number(opts.retryAfter) > 0
+    ? (lang === 'zh' ? `建议等待 ${Number(opts.retryAfter)} 秒后重试。` : `Suggested retry after ${Number(opts.retryAfter)} seconds.`)
+    : ''
+  const extra = Number(opts.upstreamStatus) > 0
+    ? (lang === 'zh' ? `上游状态码：${Number(opts.upstreamStatus)}` : `Upstream status: ${Number(opts.upstreamStatus)}`)
+    : ''
+  const target = opts.target ? String(opts.target).slice(0, 300) : ''
+  const detail = [retry, extra].filter(Boolean).join(' · ')
+  const zh = lang === 'zh'
+  const homeUrl = zh ? '/' : '/' + lang
+  const statusUrl = zh ? '/status' : '/' + lang + '/status'
+  return `<!doctype html>
+<html lang="${zh ? 'zh-CN' : 'en'}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>${status} · ${esc(copy.title)} · GH-Proxy</title>
+<style>
+  :root { color-scheme: light dark; --bg:#eef5fd; --card:#ffffff; --text:#18283d; --muted:#4a5d73; --line:#d8e4f2; --brand:#2f7fd4; --brand2:#4aa3e8; --warn:#d97706; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#0a1422; --card:#101d2d; --text:#e8f1fb; --muted:#9db2c8; --line:#223349; --brand:#5aa7ee; --brand2:#7cc0ff; --warn:#fbbf24; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 24px;
+    background: radial-gradient(900px 520px at 78% -10%, color-mix(in srgb, var(--brand2) 24%, transparent), transparent 62%),
+                radial-gradient(720px 420px at 8% 12%, color-mix(in srgb, var(--brand) 18%, transparent), transparent 58%), var(--bg);
+    color: var(--text); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif; }
+  .card { width: min(620px, 100%); background: var(--card); border: 1px solid var(--line); border-radius: 20px; padding: 34px 32px 28px;
+    box-shadow: 0 22px 60px rgba(18, 44, 78, .14); }
+  .top { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-bottom: 18px; }
+  .brand { display: inline-flex; align-items: center; gap: 9px; font-weight: 700; font-size: 15px; letter-spacing: .01em; }
+  .logo { width: 30px; height: 30px; border-radius: 10px; display: grid; place-items: center; background: linear-gradient(135deg, var(--brand), var(--brand2)); color: #fff; }
+  .code { font-size: 12.5px; font-weight: 600; padding: 5px 10px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
+  .icon { width: 46px; height: 46px; border-radius: 14px; display: grid; place-items: center; margin-bottom: 14px;
+    background: color-mix(in srgb, var(--warn) 14%, transparent); color: var(--warn); }
+  h1 { margin: 0 0 10px; font-size: 23px; line-height: 1.4; letter-spacing: -.01em; }
+  p { margin: 0 0 14px; color: var(--muted); font-size: 14.5px; line-height: 1.75; }
+  ul { margin: 6px 0 18px; padding-left: 20px; color: var(--muted); font-size: 13.5px; line-height: 1.9; }
+  .detail { font-size: 12.5px; color: var(--muted); margin-bottom: 16px; }
+  .target { margin: 0 0 18px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); background: color-mix(in srgb, var(--brand) 6%, transparent);
+    font-size: 12px; color: var(--muted); word-break: break-all; }
+  .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 22px; }
+  .btn { display: inline-flex; align-items: center; justify-content: center; padding: 10px 16px; border-radius: 11px; font-size: 14px; font-weight: 600;
+    text-decoration: none; border: 1px solid var(--line); color: var(--text); background: transparent; }
+  .btn.primary { border-color: transparent; background: linear-gradient(135deg, var(--brand), var(--brand2)); color: #fff; }
+  .btn:hover { text-decoration: none; filter: brightness(1.06); }
+</style>
+</head>
+<body>
+  <div class="card">
+    <div class="top">
+      <span class="brand"><span class="logo"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2L4.5 13.5H11L10 22l8.5-11.5H12L13 2z"/></svg></span>GH-Proxy</span>
+      <span class="code">HTTP ${status}</span>
+    </div>
+    <div class="icon" aria-hidden="true"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 8v5"/><circle cx="12" cy="16.5" r=".7" fill="currentColor"/><path d="M10.3 3.8L2.9 16.4A2 2 0 004.6 19.4h14.8a2 2 0 001.7-3L13.7 3.8a2 2 0 00-3.4 0z"/></svg></div>
+    <h1>${esc(copy.title)}</h1>
+    <p>${esc(copy.desc)}${detail ? ' ' + esc(detail) : ''}</p>
+    ${target ? `<div class="target">${esc(target)}</div>` : ''}
+    <ul>${hints}</ul>
+    <div class="actions">
+      <a class="btn primary" href="${homeUrl}">${zh ? '返回首页' : 'Back to home'}</a>
+      <a class="btn" href="${statusUrl}">${zh ? '查看服务状态' : 'Service status'}</a>
+    </div>
+  </div>
+</body>
+</html>`
+}
+
 const MIME = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
@@ -209,6 +471,8 @@ const MIME = {
   '.ttf': 'font/ttf',
   '.json': 'application/json; charset=utf-8',
   '.map': 'application/json; charset=utf-8',
+  '.txt': 'text/plain; charset=utf-8',
+  '.xml': 'application/xml; charset=utf-8',
 }
 
 function parseTarget(reqUrl) {
@@ -244,7 +508,7 @@ const TOKEN_TTL = 5 * 60e3
 const MANIFEST_TTL = 5 * 60e3
 const REG_CACHE_MAX = 200
 
-// ---------- 内存流量统计（仅聚合计数，不落盘，重启清零；不记录 IP / UA / 仓库名） ----------
+// ---------- 流量统计（当前进程计数在内存，同时按天聚合持久化到 stats-daily.json；不记录 IP / UA / 仓库名） ----------
 const STAT_BUCKETS = 60
 const stats = {
   startedAt: Date.now(),
@@ -252,7 +516,7 @@ const stats = {
   byCategory: { github: 0, registry: 0, npm: 0, speed: 0, sourceforge: 0, sheet: 0 },
   byStatus: { '2xx': 0, '3xx': 0, '4xx': 0, '5xx': 0 },
   // 安全拦截原因聚合（不含 IP / URL / UA）
-  security: { hotlink: 0, rate: 0, busy: 0, quota: 0 },
+  security: { hotlink: 0, rate: 0, busy: 0, quota: 0, blocked: 0 },
   minute: new Map() // 分钟键 -> 计数，仅保留最近 60 桶
 }
 
@@ -260,6 +524,8 @@ function recordBlock(reason) {
   if (stats.security && Object.prototype.hasOwnProperty.call(stats.security, reason)) {
     stats.security[reason]++
   }
+  statsHistory.recordSecurity(reason)
+  mailer.recordSecurityBlock(reason)
 }
 
 function statCategoryFor(hostname) {
@@ -277,6 +543,7 @@ function recordStat(category, status, bytes = 0) {
   if (bytes > 0) stats.bytes += bytes
   const bucket = `${Math.floor(code / 100)}xx`
   if (stats.byStatus[bucket] != null) stats.byStatus[bucket]++
+  statsHistory.recordStat(cat, code, bytes)
   const key = Math.floor(Date.now() / 60000)
   stats.minute.set(key, (stats.minute.get(key) || 0) + 1)
   if (stats.minute.size > STAT_BUCKETS + 5) {
@@ -312,7 +579,8 @@ function statsSnapshot() {
     byCategory: { ...stats.byCategory },
     byStatus: { ...stats.byStatus },
     security: { ...stats.security },
-    series
+    series,
+    daily: statsHistory.list(30)
   }
 }
 
@@ -338,6 +606,47 @@ function json(res, status, obj) {
     'cache-control': 'no-store', 'x-proxy-by': 'gh-proxy-site',
   })
   res.end(JSON.stringify(obj))
+}
+
+function readSmallJson(req, limit = 2048) {
+  return new Promise((resolve, reject) => {
+    const chunks = []
+    let size = 0
+    req.on('data', (c) => {
+      size += c.length
+      if (size > limit) {
+        reject(Object.assign(new Error('payload_too_large'), { status: 413 }))
+        req.destroy()
+        return
+      }
+      chunks.push(c)
+    })
+    req.on('end', () => {
+      if (!chunks.length) return resolve({})
+      try {
+        const v = JSON.parse(Buffer.concat(chunks).toString('utf8'))
+        resolve(v && typeof v === 'object' ? v : {})
+      } catch {
+        reject(Object.assign(new Error('invalid_json'), { status: 400 }))
+      }
+    })
+    req.on('error', reject)
+  })
+}
+
+async function handleAdHit(req, res) {
+  if (req.method !== 'POST') return json(res, 405, { error: 'method_not_allowed' })
+  let body
+  try { body = await readSmallJson(req, 2048) } catch (e) {
+    return json(res, e.status || 400, { error: e.message || 'bad_request' })
+  }
+  const id = String(body.id || '').trim()
+  const event = String(body.event || body.type || '').trim().toLowerCase()
+  if (!/^[a-f0-9]{8,16}$/.test(id)) return json(res, 400, { error: 'invalid_ad_id' })
+  if (event !== 'view' && event !== 'click') return json(res, 400, { error: 'invalid_event' })
+  const out = ads.recordHit(id, event, clientIp(req) || '')
+  if (out.notFound) return json(res, 404, { error: 'ad_not_found' })
+  return json(res, 200, { ok: true })
 }
 
 // ================= 安全防护：防盗链 / 分层限流 / 并发与流量配额（纯内存，不落盘） =================
@@ -372,6 +681,8 @@ const SEC = {
   whitelist: new Set(
     (process.env.RATE_WHITELIST_IPS || '').split(',').map((s) => normalizeIp(s)).filter(Boolean)
   ),
+  // 管理后台维护的黑名单 IP（内存 Set，持久化在 admin-data/settings.json）
+  blocked: new Set(),
 }
 
 function normalizeIp(raw) {
@@ -512,15 +823,34 @@ function hotlinkBlocked(req) {
   return EMBED_DEST.has(dest)
 }
 
-function securityReject(res, kind, opts = {}) {
+function securityReject(req, res, kind, opts = {}) {
   recordBlock(kind)
   const retry = opts.retryAfter || 5
+  if (wantsHtml(req) && kind !== 'hotlink') {
+    const status = kind === 'blocked' ? 403 : kind === 'busy' ? 503 : 429
+    const pageKind = kind === 'quota' ? 'daily_quota' : kind
+    const page = buildErrorPage(req, pageKind, { status, retryAfter: kind === 'blocked' ? 0 : retry })
+    const headers = {
+      'content-type': 'text/html; charset=utf-8', ...CORS, ...BASE_SEC_HEADERS,
+      'cache-control': 'no-store', 'x-proxy-by': 'gh-proxy-site',
+    }
+    if (kind !== 'blocked') headers['retry-after'] = String(retry)
+    res.writeHead(status, headers)
+    return res.end(page)
+  }
   if (kind === 'hotlink') {
     res.writeHead(403, {
       'content-type': 'text/plain; charset=utf-8', ...CORS, ...BASE_SEC_HEADERS,
       'cache-control': 'no-store',
     })
     return res.end('403 hotlink forbidden')
+  }
+  if (kind === 'blocked') {
+    res.writeHead(403, {
+      'content-type': 'application/json; charset=utf-8', ...CORS, ...BASE_SEC_HEADERS,
+      'cache-control': 'no-store',
+    })
+    return res.end(JSON.stringify({ error: 'ip_blocked' }))
   }
   const status = kind === 'busy' ? 503 : 429
   const error = kind === 'quota'
@@ -893,6 +1223,17 @@ async function handleApi(req, res, url) {
   const slug = (url.searchParams.get('repo') || '').trim()
   try {
     if (ep === 'stats') return json(res, 200, statsSnapshot())
+    if (ep === 'site') return json(res, 200, announcement.publicPayload())
+    if (ep === 'status') {
+      const site = announcement.publicPayload()
+      return json(res, 200, {
+        ...ops.publicStatus(),
+        announcement: site.announcement,
+        maintenance: site.maintenance,
+      })
+    }
+    if (ep === 'ads') return json(res, 200, ads.publicPayload())
+    if (ep === 'ads/hit') return handleAdHit(req, res)
     if (ep === 'sheets') return handleSheets(req, res, url)
     if (ep === 'sf') return handleSf(req, res, url)
     if (!SLUG_RE.test(slug)) { recordStat('github', 400); return json(res, 400, { error: 'invalid_repo' }) }
@@ -966,7 +1307,7 @@ function pickRegistryHeaders(upstream) {
 
 async function handleRegistry(req, res, url) {
   const p = parseRegistryPath(url.pathname)
-  if (!p) return serveStatic(url.pathname, res)
+  if (!p) return serveStatic(url.pathname, req, res)
   if (p.kind === 'unknown') {
     recordStat('registry', 404)
     res.writeHead(404, { 'content-type': 'application/json; charset=utf-8', ...CORS })
@@ -1231,8 +1572,26 @@ function staticCacheControl(rel, ext) {
   return 'public, max-age=86400'
 }
 
-async function serveStatic(pathname, res) {
+function renderIndexHtml(buf) {
+  const font = announcement.publicPayload().font || 'harmony'
+  const html = buf.toString('utf8')
+  // 服务端注入当前站点字体：首屏即可直接预加载正确字体，避免先加载默认字体再切换造成闪烁与双份下载
+  return html.replace(/<html([^>]*)>/i, (m, attrs) => `<html${attrs.replace(/\sdata-site-font="[^"]*"/i, '')} data-site-font="${font}">`)
+}
+
+async function serveStatic(pathname, req, res) {
   for (const [k, v] of Object.entries(BASE_SEC_HEADERS)) res.setHeader(k, v)
+  if (looksLikeProxyPath(pathname)) {
+    let target = pathname
+    try { target = decodeURIComponent(pathname).replace(/^\/+/, '') } catch { /* keep raw */ }
+    if (wantsHtml(req)) {
+      const page = buildErrorPage(req, 'invalid_target', { status: 400, target })
+      res.writeHead(400, { 'content-type': 'text/html; charset=utf-8', ...CORS, ...BASE_SEC_HEADERS, 'cache-control': 'no-store', 'x-proxy-by': 'gh-proxy-site' })
+      return res.end(page)
+    }
+    res.writeHead(400, { 'content-type': 'application/json; charset=utf-8', ...CORS, ...BASE_SEC_HEADERS, 'cache-control': 'no-store', 'x-proxy-by': 'gh-proxy-site' })
+    return res.end(JSON.stringify({ error: 'invalid_target' }))
+  }
   const rel = decodeURIComponent(pathname).replace(/^\/+/, '')
   let file = rel ? path.join(SITE_DIR, rel) : path.join(SITE_DIR, 'index.html')
   // 无扩展名的路径按目录处理，补 index.html
@@ -1244,29 +1603,55 @@ async function serveStatic(pathname, res) {
   const mime = MIME[path.extname(file)] || 'application/octet-stream'
   try {
     const buf = await readFile(file)
+    const body = path.basename(file) === 'index.html' ? renderIndexHtml(buf) : buf
     res.writeHead(200, { 'content-type': mime, ...CORS, 'cache-control': staticCacheControl(rel, path.extname(file)) })
-    res.end(buf)
+    res.end(body)
   } catch {
     // SPA history 回退：前端路由（无扩展名）找不到文件时回退到 index.html
     if (!path.extname(rel)) {
       try {
         const buf = await readFile(path.join(SITE_DIR, 'index.html'))
         res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', ...CORS, 'cache-control': 'no-cache' })
-        return res.end(buf)
+        return res.end(renderIndexHtml(buf))
       } catch { /* fall through */ }
+    }
+    if (wantsHtml(req)) {
+      const page = buildErrorPage(req, 'not_found', { status: 404 })
+      res.writeHead(404, { 'content-type': 'text/html; charset=utf-8', ...CORS, ...BASE_SEC_HEADERS, 'cache-control': 'no-store', 'x-proxy-by': 'gh-proxy-site' })
+      return res.end(page)
     }
     res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8', ...CORS })
     res.end('404')
   }
 }
 
+const admin = createAdmin({
+  SEC,
+  stats,
+  statsSnapshot,
+  caches: { api: apiCache, token: tokenCache, manifest: manifestCache },
+  clientIp,
+  normalizeIp,
+  mailer,
+  ads,
+  announcement,
+  monitor,
+  statsHistory,
+  ops,
+})
+
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://placeholder')
 
   if (url.pathname === '/health') { res.writeHead(200, CORS); return res.end('ok') }
+  // 管理后台接口：独立鉴权、不返回 CORS 头，必须在全局 OPTIONS 之前分流
+  if (url.pathname === '/api/admin' || url.pathname.startsWith('/api/admin/')) {
+    return admin.handle(req, res, url)
+  }
   if (req.method === 'OPTIONS') { res.writeHead(204, CORS); return res.end() }
 
   // ---- 路由分类与真实客户端 IP（IP 仅用于内存防护键，不写日志/统计） ----
+  const isGo = /^\/go(\/|$)/.test(url.pathname)
   const isApi = url.pathname.startsWith('/api/')
   const isRegistry = url.pathname === '/v2' || url.pathname.startsWith('/v2/')
   // 裸 /npm 与 /npm/ 是前端配置页（SPA）；只有 /npm/<registry 路径> 才是 npm 协议端点。
@@ -1279,26 +1664,34 @@ const server = http.createServer(async (req, res) => {
   const ip = SEC.enabled ? clientIp(req) : ''
   const trusted = !SEC.enabled || !ip || isLoopbackIp(ip) || SEC.whitelist.has(ip)
 
+  // 0) IP 黑名单（管理后台维护）：命中即拒绝，优先于限流与转发
+  if (SEC.enabled && !trusted && SEC.blocked && SEC.blocked.has(ip)) {
+    if (cat) recordStat(cat, 403)
+    return securityReject(req, res, 'blocked')
+  }
+
   // 1) 分层速率限制 + 每 IP 日出站配额（仅大流量类）
   if (SEC.enabled && !trusted) {
     const rl = rateLimit(ip, cls)
     if (!rl.ok) {
       if (cat) recordStat(cat, 429)
-      return securityReject(res, 'rate', { retryAfter: rl.retryAfter })
+      return securityReject(req, res, 'rate', { retryAfter: rl.retryAfter })
     }
     if ((target || isRegistry || isNpm || isSpeed) && dailyQuotaExceeded(ip)) {
       if (cat) recordStat(cat, 429)
-      return securityReject(res, 'quota', { retryAfter: 3600 })
+      return securityReject(req, res, 'quota', { retryAfter: 3600 })
     }
   }
 
+  // 外链 GO 跳转：复用静态类限流与黑名单，未命中时直接 302，不进入上游代理
+  if (isGo) return handleGo(req, res, url)
   if (isApi) return handleApi(req, res, url)
 
   // 2) 防盗链：仅拦截外站明确的嵌入子资源；导航/空 Referer/命令行已在判定内放行
   if (SEC.enabled && target && SEC.hotlink && hotlinkBlocked(req)) {
     if (SEC.hotlinkMode === 'block') {
       recordStat(cat, 403)
-      return securityReject(res, 'hotlink')
+      return securityReject(req, res, 'hotlink')
     }
   }
 
@@ -1307,7 +1700,7 @@ const server = http.createServer(async (req, res) => {
     const slot = acquireStream(ip)
     if (!slot.ok) {
       recordStat(cat, 503)
-      return securityReject(res, 'busy', { retryAfter: 10 })
+      return securityReject(req, res, 'busy', { retryAfter: 10 })
     }
     res.once('finish', slot.release)
     res.once('close', slot.release)
@@ -1317,7 +1710,7 @@ const server = http.createServer(async (req, res) => {
   if (isRegistry) return handleRegistry(req, res, url)
   if (isNpm) return handleNpm(req, res, url)
   if (isSpeed) return handleSpeedTest(req, res, url)
-  if (!target) return serveStatic(url.pathname, res)
+  if (!target) return serveStatic(url.pathname, req, res)
 
   const headers = {}
   for (const [k, v] of Object.entries(req.headers)) {
@@ -1339,8 +1732,28 @@ const server = http.createServer(async (req, res) => {
     })
   } catch (e) {
     recordStat(cat, 502)
+    if (wantsHtml(req)) {
+      const page = buildErrorPage(req, 'upstream_failed', { target: target.href })
+      res.writeHead(502, { 'content-type': 'text/html; charset=utf-8', ...CORS, ...BASE_SEC_HEADERS, 'cache-control': 'no-store', 'x-proxy-by': 'gh-proxy-site' })
+      return res.end(page)
+    }
     res.writeHead(502, { 'content-type': 'application/json; charset=utf-8', ...CORS })
     return res.end(JSON.stringify({ error: 'upstream_fetch_failed', detail: String(e.message || e) }))
+  }
+
+  // 浏览器导航访问到错误状态（404/403/429/5xx）时返回品牌化错误页；下载器/API 保持上游原状态与响应体
+  if (upstream.status >= 400 && wantsHtml(req)) {
+    const kind = upstream.status === 404 ? 'upstream_not_found'
+      : upstream.status === 403 ? 'upstream_forbidden'
+      : upstream.status === 429 ? 'upstream_rate'
+      : upstream.status >= 500 ? 'upstream_status' : 'generic'
+    const page = buildErrorPage(req, kind, { status: upstream.status, upstreamStatus: upstream.status, target: target.href })
+    recordStat(cat, upstream.status, page.length)
+    res.writeHead(upstream.status, {
+      'content-type': 'text/html; charset=utf-8', ...CORS, ...BASE_SEC_HEADERS,
+      'x-proxy-by': 'gh-proxy-site', 'cache-control': 'no-store',
+    })
+    return res.end(page)
   }
 
   // GitHub HTML 网页（发布说明/仓库主页等）不做残缺透传，返回本地双语提示页
@@ -1367,4 +1780,20 @@ const server = http.createServer(async (req, res) => {
 
 server.listen(PORT, () => {
   console.log(`gh-proxy-site listening on http://0.0.0.0:${PORT}`)
+  const ms = mailer.status()
+  if (ms.configured) console.log(`[mail] Mailgun 通知已配置：domain=${ms.domain} ready=${ms.ready} recipients=${ms.to.length}`)
+  else console.log('[mail] Mailgun 未配置，邮件通知关闭（设置 MAILGUN_KEY 后在后台启用）')
+  monitor.start()
+  ops.start()
 })
+
+let closing = false
+function shutdown() {
+  if (closing) return
+  closing = true
+  try { statsHistory.flushSync(); ads.flushSync(); monitor.stop(); ops.stop() } catch { /* ignore */ }
+  server.close(() => process.exit(0))
+  setTimeout(() => process.exit(0), 1500).unref()
+}
+process.on('SIGTERM', shutdown)
+process.on('SIGINT', shutdown)

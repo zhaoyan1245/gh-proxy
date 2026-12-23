@@ -1,0 +1,36 @@
+/*!
+ * Font Awesome Free 6.7.2 by @fontawesome - https://fontawesome.com
+ * License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License)
+ * Site-local subset: only the brand and solid glyphs used by GH-Proxy, fonts subset to the same glyphs.
+ */
+@font-face{font-family:"Font Awesome 6 Brands";font-style:normal;font-weight:400;font-display:swap;src:url(../webfonts/fa-brands-400.woff2) format("woff2")}
+@font-face{font-family:"Font Awesome 6 Free";font-style:normal;font-weight:900;font-display:swap;src:url(../webfonts/fa-solid-900.woff2) format("woff2")}
+.fa-brands,.fa-solid{-moz-osx-font-smoothing:grayscale;-webkit-font-smoothing:antialiased;display:var(--fa-display,inline-block);font-style:normal;font-variant:normal;line-height:1;text-rendering:auto}
+.fa-brands::before,.fa-solid::before{content:var(--fa)}
+.fa-solid{font-family:"Font Awesome 6 Free";font-weight:900}
+.fa-brands{font-family:"Font Awesome 6 Brands";font-weight:400}
+.fa-github{--fa:"\f09b"}
+.fa-docker{--fa:"\f395"}
+.fa-npm{--fa:"\f3d4"}
+.fa-cloudflare{--fa:"\e07d"}
+.fa-server{--fa:"\f233"}
+.fa-gauge-high{--fa:"\f625"}
+.fa-chart-line{--fa:"\f201"}
+.fa-bolt{--fa:"\f0e7"}
+.fa-shield-halved{--fa:"\f3ed"}
+.fa-bullseye{--fa:"\f140"}
+.fa-book-open{--fa:"\f518"}
+.fa-circle-question{--fa:"\f059"}
+.fa-circle-info{--fa:"\f05a"}
+.fa-scroll{--fa:"\f70e"}
+.fa-copy{--fa:"\f0c5"}
+.fa-download{--fa:"\f019"}
+.fa-link{--fa:"\f0c1"}
+.fa-table-cells-large{--fa:"\f009"}
+.fa-arrow-right{--fa:"\f061"}
+.fa-rocket{--fa:"\f135"}
+.fa-magnifying-glass{--fa:"\f002"}
+.fa-paste{--fa:"\f0ea"}
+.fa-cube{--fa:"\f1b2"}
+.fa-code-branch{--fa:"\f126"}
+.fa-rotate-right{--fa:"\f2f9"}

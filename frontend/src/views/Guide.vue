@@ -1,6 +1,7 @@
 <script setup>
 import { ref, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import { useI18n } from '../i18n'
+import AppIcon from '../components/AppIcon.vue'
 import { useProxyNode } from '../composables/useProxyNode'
 
 const { t } = useI18n()
@@ -18,7 +19,9 @@ const active = ref(0)
 const menuOpen = ref(false)
 const sectionEls = []
 
-const setEl = (el, i) => { if (el) sectionEls[i] = el }
+const setEl = (el, i) => {
+  if (el) sectionEls[i] = el
+}
 
 function jump(i) {
   menuOpen.value = false
@@ -33,11 +36,14 @@ function jump(i) {
 
 let observer = null
 onMounted(() => {
-  observer = new IntersectionObserver((entries) => {
-    entries.forEach((e) => {
-      if (e.isIntersecting) active.value = Number(e.target.dataset.idx)
-    })
-  }, { rootMargin: '-90px 0px -10% 0px', threshold: 0 })
+  observer = new IntersectionObserver(
+    (entries) => {
+      entries.forEach((e) => {
+        if (e.isIntersecting) active.value = Number(e.target.dataset.idx)
+      })
+    },
+    { rootMargin: '-90px 0px -10% 0px', threshold: 0 },
+  )
   sectionEls.forEach((el) => el && observer.observe(el))
 })
 onBeforeUnmount(() => observer?.disconnect())
@@ -49,7 +55,17 @@ onBeforeUnmount(() => observer?.disconnect())
       <div class="doc-toc-head">
         <span class="doc-toc-title">{{ t.guide.toc }}</span>
         <button class="doc-toc-close" @click="menuOpen = false" :aria-label="t.guide.menu">
-          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+          <svg
+            viewBox="0 0 24 24"
+            width="16"
+            height="16"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+          >
+            <path d="M6 6l12 12M18 6L6 18" />
+          </svg>
         </button>
       </div>
       <ul>
@@ -62,19 +78,23 @@ onBeforeUnmount(() => observer?.disconnect())
 
     <div class="doc-main">
       <div class="doc-head">
-        <h1>{{ t.guide.title }}</h1>
+        <h1><AppIcon name="book" class="ico title-ico ic-analytics" />{{ t.guide.title }}</h1>
         <button class="toc-burger" @click="menuOpen = !menuOpen" :aria-label="t.guide.menu">
-          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+          <svg
+            viewBox="0 0 24 24"
+            width="20"
+            height="20"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+          >
+            <path d="M4 7h16M4 12h16M4 17h16" />
+          </svg>
         </button>
       </div>
 
-      <section
-        v-for="(s, i) in sections"
-        :key="i"
-        :id="'sec-' + i"
-        :data-idx="i"
-        :ref="(el) => setEl(el, i)"
-      >
+      <section v-for="(s, i) in sections" :key="i" :id="'sec-' + i" :data-idx="i" :ref="(el) => setEl(el, i)">
         <h2>{{ s.title }}</h2>
         <p v-if="s.desc">{{ fmt(s.desc, s.nodeTable) }}</p>
         <pre v-if="s.code"><code>{{ fmt(s.code, s.nodeTable) }}</code></pre>
@@ -115,61 +135,135 @@ onBeforeUnmount(() => observer?.disconnect())
   border: 1px solid var(--card-border);
   border-radius: 18px;
   padding: 16px 12px;
-  backdrop-filter: blur(14px) saturate(150%);
-  -webkit-backdrop-filter: blur(14px) saturate(150%);
 }
 .doc-toc-head {
-  display: flex; align-items: center; justify-content: space-between;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   padding: 0 8px 10px;
 }
-.doc-toc-title { font-size: 13px; font-weight: 700; color: var(--text-1); letter-spacing: .03em; }
+.doc-toc-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text-1);
+  letter-spacing: 0.03em;
+}
 .doc-toc-close {
-  display: none; background: none; border: none; color: var(--text-2);
-  cursor: pointer; padding: 4px; border-radius: 8px;
+  display: none;
+  background: none;
+  border: none;
+  color: var(--text-2);
+  cursor: pointer;
+  padding: 4px;
+  border-radius: 8px;
 }
-.doc-toc ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.doc-toc ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
 .doc-toc li a {
-  display: block; padding: 9px 12px; border-radius: 10px;
-  color: var(--text-2); font-size: 13.5px; line-height: 1.4;
-  border-left: 2px solid transparent; transition: .18s;
+  display: block;
+  padding: 9px 12px;
+  border-radius: 10px;
+  color: var(--text-2);
+  font-size: 14px;
+  line-height: 1.4;
+  border-left: 2px solid transparent;
+  transition: 0.18s;
 }
-.doc-toc li a:hover { color: var(--text-1); background: var(--hover-bg); text-decoration: none; }
+.doc-toc li a:hover {
+  color: var(--text-1);
+  background: var(--hover-bg);
+  text-decoration: none;
+}
 .doc-toc li.on a {
-  color: var(--brand-1); background: var(--active-bg);
-  border-left-color: var(--brand-2); font-weight: 600;
+  color: var(--brand-1);
+  background: var(--active-bg);
+  border-left-color: var(--brand-2);
+  font-weight: 700;
 }
 
-.doc-main { min-width: 0; }
-.doc-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 24px; }
-.doc-head h1 { margin: 0; font-size: 30px; color: var(--text-1); }
+.doc-main {
+  min-width: 0;
+}
+.doc-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 24px;
+}
+.doc-head h1 {
+  margin: 0;
+  font-size: 30px;
+  color: var(--text-1);
+}
 
 /* 汉堡按钮：桌面端隐藏 */
 .toc-burger {
   display: none;
-  background: var(--chip-bg); border: 1px solid var(--border);
-  color: var(--text-1); border-radius: 12px; padding: 10px 12px; cursor: pointer;
+  background: var(--chip-bg);
+  border: 1px solid var(--border);
+  color: var(--text-1);
+  border-radius: 12px;
+  padding: 10px 12px;
+  cursor: pointer;
 }
-.doc-mask { display: none; }
+.doc-mask {
+  display: none;
+}
 
-section { scroll-margin-top: 92px; }
+section {
+  scroll-margin-top: 92px;
+}
 
 /* 移动端：抽屉式目录 */
 @media (max-width: 760px) {
-  .doc-wrap { grid-template-columns: 1fr; gap: 0; margin: 28px auto 44px; padding: 0 16px; }
-  .toc-burger { display: inline-flex; align-items: center; }
-  .doc-toc-close { display: inline-flex; align-items: center; }
+  .doc-wrap {
+    grid-template-columns: 1fr;
+    gap: 0;
+    margin: 28px auto 44px;
+    padding: 0 16px;
+  }
+  .toc-burger {
+    display: inline-flex;
+    align-items: center;
+  }
+  .doc-toc-close {
+    display: inline-flex;
+    align-items: center;
+  }
 
   .doc-toc {
-    position: fixed; top: 0; left: 0; bottom: 0; z-index: 40;
-    width: 270px; max-width: 80vw; border-radius: 0 18px 18px 0;
-    padding: 18px 14px; transform: translateX(-100%); transition: transform .22s ease;
+    position: fixed;
+    top: 0;
+    left: 0;
+    bottom: 0;
+    z-index: 40;
+    width: 270px;
+    max-width: 80vw;
+    border-radius: 0 18px 18px 0;
+    padding: 18px 14px;
+    transform: translateX(-100%);
+    transition: transform 0.22s ease;
     background: var(--drawer-bg);
   }
-  .doc-toc.open { transform: translateX(0); }
-  .doc-mask {
-    display: block; position: fixed; inset: 0; z-index: 30;
-    background: var(--mask-bg); backdrop-filter: blur(2px);
+  .doc-toc.open {
+    transform: translateX(0);
   }
-  .doc-head h1 { font-size: 25px; }
+  .doc-mask {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 30;
+    background: var(--mask-bg);
+  }
+  .doc-head h1 {
+    font-size: 25px;
+  }
 }
 </style>

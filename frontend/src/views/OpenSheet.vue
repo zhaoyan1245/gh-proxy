@@ -2,6 +2,7 @@
 import { ref, computed } from 'vue'
 import { useI18n } from '../i18n'
 import { useCopy } from '../composables/useCopy'
+import AppIcon from '../components/AppIcon.vue'
 
 const { t } = useI18n()
 const link = ref('')
@@ -53,7 +54,7 @@ const columns = computed(() => (data.value && Array.isArray(data.value.columns))
 <template>
   <div class="doc-main os-page">
     <div class="doc-head">
-      <h1>{{ t.sheet.title }}</h1>
+      <h1><AppIcon name="sheets" class="ico title-ico ic-sheets" />{{ t.sheet.title }}</h1>
       <p class="os-sub">{{ t.sheet.subtitle }}</p>
     </div>
 
@@ -114,7 +115,7 @@ const columns = computed(() => (data.value && Array.isArray(data.value.columns))
 .os-sub { color: var(--text-2); line-height: 1.8; margin: 0 0 26px; }
 .os-card { background: var(--card-bg); border: 1px solid var(--card-border); border-radius: 18px; padding: 20px; }
 .os-field { margin-bottom: 14px; }
-.os-field label { display: block; font-size: 13px; color: var(--text-3); margin-bottom: 6px; }
+.os-field label { display: block; font-size: 14px; color: var(--text-3); margin-bottom: 6px; }
 .os-field input {
   width: 100%; background: var(--input-bg); border: 1px solid var(--input-border); border-radius: 12px;
   color: var(--text-1); padding: 12px 14px; font-size: 14px; outline: none; font-family: inherit;
@@ -122,7 +123,7 @@ const columns = computed(() => (data.value && Array.isArray(data.value.columns))
 .os-field input:focus { border-color: var(--brand-2); background: var(--code-bg); }
 .os-row { display: flex; gap: 16px; align-items: flex-end; flex-wrap: wrap; }
 .os-row .grow { flex: 1; min-width: 220px; }
-.os-toggle { display: flex; align-items: center; gap: 8px; color: var(--text-2); font-size: 13.5px; padding-bottom: 12px; cursor: pointer; }
+.os-toggle { display: flex; align-items: center; gap: 8px; color: var(--text-2); font-size: 14px; padding-bottom: 12px; cursor: pointer; }
 .os-toggle input { accent-color: var(--brand-1); width: 16px; height: 16px; }
 .os-go {
   background: linear-gradient(140deg, var(--brand-3), var(--brand-1)); color: #fff; border: none;
@@ -134,18 +135,18 @@ const columns = computed(() => (data.value && Array.isArray(data.value.columns))
   display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 16px;
   background: var(--pre-bg); border: 1px solid var(--code-border); border-radius: 12px; padding: 12px 14px;
 }
-.os-api code { flex: 1; min-width: 220px; font-size: 12.5px; color: var(--brand-1); word-break: break-all; }
+.os-api code { flex: 1; min-width: 220px; font-size: 13px; color: var(--brand-1); word-break: break-all; }
 .os-copy {
   background: var(--chip-bg); border: 1px solid var(--border); color: var(--text-1);
-  border-radius: 10px; padding: 8px 13px; font-size: 12.5px; cursor: pointer; white-space: nowrap;
+  border-radius: 10px; padding: 8px 13px; font-size: 13px; cursor: pointer; white-space: nowrap;
 }
 .os-copy:hover { background: var(--hover-bg); }
-.os-state { margin-top: 14px; padding: 12px 14px; border-radius: 12px; background: rgba(255, 91, 91, .12); color: #ffb3b3; font-size: 13px; }
+.os-state { margin-top: 14px; padding: 12px 14px; border-radius: 12px; background: rgba(255, 91, 91, .12); color: #ffb3b3; font-size: 14px; }
 .os-preview { margin-top: 16px; overflow-x: auto; }
-.os-preview table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.os-preview table { width: 100%; border-collapse: collapse; font-size: 14px; }
 .os-preview th { background: var(--th-bg); color: var(--text-1); text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--divider); }
 .os-preview td { padding: 10px 12px; border-bottom: 1px solid var(--divider); color: var(--text-2); }
-.os-count { color: var(--text-3); font-size: 13px; }
+.os-count { color: var(--text-3); font-size: 14px; }
 .os-steps { margin-top: 28px; }
 .os-steps h2 { font-size: 19px; margin: 0 0 10px; color: var(--text-1); }
 .os-steps ol { color: var(--text-2); line-height: 1.9; padding-left: 20px; margin: 0; }

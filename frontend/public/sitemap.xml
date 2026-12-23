@@ -10,6 +10,7 @@
   <url><loc>https://gh.gpt6666.org/terms</loc><lastmod>2026-12-22</lastmod><changefreq>yearly</changefreq><priority>0.3</priority></url>
   <url><loc>https://gh.gpt6666.org/privacy</loc><lastmod>2026-12-22</lastmod><changefreq>yearly</changefreq><priority>0.3</priority></url>
   <url><loc>https://gh.gpt6666.org/analytics</loc><lastmod>2026-12-22</lastmod><changefreq>hourly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://gh.gpt6666.org/status</loc><lastmod>2026-12-23</lastmod><changefreq>hourly</changefreq><priority>0.5</priority></url>
   <url><loc>https://gh.gpt6666.org/en</loc><lastmod>2026-12-22</lastmod><changefreq>weekly</changefreq><priority>0.9</priority></url>
   <url><loc>https://gh.gpt6666.org/en/guide</loc><lastmod>2026-12-22</lastmod><changefreq>monthly</changefreq><priority>0.7</priority></url>
   <url><loc>https://gh.gpt6666.org/en/faq</loc><lastmod>2026-12-22</lastmod><changefreq>monthly</changefreq><priority>0.5</priority></url>
@@ -20,4 +21,79 @@
   <url><loc>https://gh.gpt6666.org/en/terms</loc><lastmod>2026-12-22</lastmod><changefreq>yearly</changefreq><priority>0.3</priority></url>
   <url><loc>https://gh.gpt6666.org/en/privacy</loc><lastmod>2026-12-22</lastmod><changefreq>yearly</changefreq><priority>0.3</priority></url>
   <url><loc>https://gh.gpt6666.org/en/analytics</loc><lastmod>2026-12-22</lastmod><changefreq>hourly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://gh.gpt6666.org/en/status</loc><lastmod>2026-12-23</lastmod><changefreq>hourly</changefreq><priority>0.5</priority></url>
+  <url><loc>https://gh.gpt6666.org/docs</loc><changefreq>monthly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://gh.gpt6666.org/en/docs</loc><changefreq>monthly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://gh.gpt6666.org/ja</loc><changefreq>weekly</changefreq><priority>1.0</priority></url>
+  <url><loc>https://gh.gpt6666.org/ja/guide</loc><changefreq>monthly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://gh.gpt6666.org/ja/faq</loc><changefreq>monthly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://gh.gpt6666.org/ja/docker</loc><changefreq>monthly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://gh.gpt6666.org/ja/sourceforge</loc><changefreq>monthly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://gh.gpt6666.org/ja/opensheet</loc><changefreq>monthly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://gh.gpt6666.org/ja/about</loc><changefreq>yearly</changefreq><priority>0.4</priority></url>
+  <url><loc>https://gh.gpt6666.org/ja/terms</loc><changefreq>yearly</changefreq><priority>0.3</priority></url>
+  <url><loc>https://gh.gpt6666.org/ja/privacy</loc><changefreq>yearly</changefreq><priority>0.3</priority></url>
+  <url><loc>https://gh.gpt6666.org/ja/analytics</loc><changefreq>hourly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://gh.gpt6666.org/ja/status</loc><lastmod>2026-12-23</lastmod><changefreq>hourly</changefreq><priority>0.5</priority></url>
+  <url><loc>https://gh.gpt6666.org/ja/docs</loc><changefreq>monthly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://gh.gpt6666.org/ar</loc><changefreq>weekly</changefreq><priority>1.0</priority></url>
+  <url><loc>https://gh.gpt6666.org/ar/guide</loc><changefreq>monthly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://gh.gpt6666.org/ar/faq</loc><changefreq>monthly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://gh.gpt6666.org/ar/docker</loc><changefreq>monthly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://gh.gpt6666.org/ar/sourceforge</loc><changefreq>monthly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://gh.gpt6666.org/ar/opensheet</loc><changefreq>monthly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://gh.gpt6666.org/ar/about</loc><changefreq>yearly</changefreq><priority>0.4</priority></url>
+  <url><loc>https://gh.gpt6666.org/ar/terms</loc><changefreq>yearly</changefreq><priority>0.3</priority></url>
+  <url><loc>https://gh.gpt6666.org/ar/privacy</loc><changefreq>yearly</changefreq><priority>0.3</priority></url>
+  <url><loc>https://gh.gpt6666.org/ar/analytics</loc><changefreq>hourly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://gh.gpt6666.org/ar/status</loc><lastmod>2026-12-23</lastmod><changefreq>hourly</changefreq><priority>0.5</priority></url>
+  <url><loc>https://gh.gpt6666.org/ar/docs</loc><changefreq>monthly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://gh.gpt6666.org/th</loc><changefreq>weekly</changefreq><priority>1.0</priority></url>
+  <url><loc>https://gh.gpt6666.org/th/guide</loc><changefreq>monthly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://gh.gpt6666.org/th/faq</loc><changefreq>monthly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://gh.gpt6666.org/th/docker</loc><changefreq>monthly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://gh.gpt6666.org/th/sourceforge</loc><changefreq>monthly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://gh.gpt6666.org/th/opensheet</loc><changefreq>monthly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://gh.gpt6666.org/th/about</loc><changefreq>yearly</changefreq><priority>0.4</priority></url>
+  <url><loc>https://gh.gpt6666.org/th/terms</loc><changefreq>yearly</changefreq><priority>0.3</priority></url>
+  <url><loc>https://gh.gpt6666.org/th/privacy</loc><changefreq>yearly</changefreq><priority>0.3</priority></url>
+  <url><loc>https://gh.gpt6666.org/th/analytics</loc><changefreq>hourly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://gh.gpt6666.org/th/status</loc><lastmod>2026-12-23</lastmod><changefreq>hourly</changefreq><priority>0.5</priority></url>
+  <url><loc>https://gh.gpt6666.org/th/docs</loc><changefreq>monthly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://gh.gpt6666.org/es</loc><changefreq>weekly</changefreq><priority>1.0</priority></url>
+  <url><loc>https://gh.gpt6666.org/es/guide</loc><changefreq>monthly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://gh.gpt6666.org/es/faq</loc><changefreq>monthly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://gh.gpt6666.org/es/docker</loc><changefreq>monthly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://gh.gpt6666.org/es/sourceforge</loc><changefreq>monthly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://gh.gpt6666.org/es/opensheet</loc><changefreq>monthly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://gh.gpt6666.org/es/about</loc><changefreq>yearly</changefreq><priority>0.4</priority></url>
+  <url><loc>https://gh.gpt6666.org/es/terms</loc><changefreq>yearly</changefreq><priority>0.3</priority></url>
+  <url><loc>https://gh.gpt6666.org/es/privacy</loc><changefreq>yearly</changefreq><priority>0.3</priority></url>
+  <url><loc>https://gh.gpt6666.org/es/analytics</loc><changefreq>hourly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://gh.gpt6666.org/es/status</loc><lastmod>2026-12-23</lastmod><changefreq>hourly</changefreq><priority>0.5</priority></url>
+  <url><loc>https://gh.gpt6666.org/es/docs</loc><changefreq>monthly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://gh.gpt6666.org/fr</loc><changefreq>weekly</changefreq><priority>1.0</priority></url>
+  <url><loc>https://gh.gpt6666.org/fr/guide</loc><changefreq>monthly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://gh.gpt6666.org/fr/faq</loc><changefreq>monthly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://gh.gpt6666.org/fr/docker</loc><changefreq>monthly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://gh.gpt6666.org/fr/sourceforge</loc><changefreq>monthly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://gh.gpt6666.org/fr/opensheet</loc><changefreq>monthly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://gh.gpt6666.org/fr/about</loc><changefreq>yearly</changefreq><priority>0.4</priority></url>
+  <url><loc>https://gh.gpt6666.org/fr/terms</loc><changefreq>yearly</changefreq><priority>0.3</priority></url>
+  <url><loc>https://gh.gpt6666.org/fr/privacy</loc><changefreq>yearly</changefreq><priority>0.3</priority></url>
+  <url><loc>https://gh.gpt6666.org/fr/analytics</loc><changefreq>hourly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://gh.gpt6666.org/fr/status</loc><lastmod>2026-12-23</lastmod><changefreq>hourly</changefreq><priority>0.5</priority></url>
+  <url><loc>https://gh.gpt6666.org/fr/docs</loc><changefreq>monthly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://gh.gpt6666.org/de</loc><changefreq>weekly</changefreq><priority>1.0</priority></url>
+  <url><loc>https://gh.gpt6666.org/de/guide</loc><changefreq>monthly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://gh.gpt6666.org/de/faq</loc><changefreq>monthly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://gh.gpt6666.org/de/docker</loc><changefreq>monthly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://gh.gpt6666.org/de/sourceforge</loc><changefreq>monthly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://gh.gpt6666.org/de/opensheet</loc><changefreq>monthly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://gh.gpt6666.org/de/about</loc><changefreq>yearly</changefreq><priority>0.4</priority></url>
+  <url><loc>https://gh.gpt6666.org/de/terms</loc><changefreq>yearly</changefreq><priority>0.3</priority></url>
+  <url><loc>https://gh.gpt6666.org/de/privacy</loc><changefreq>yearly</changefreq><priority>0.3</priority></url>
+  <url><loc>https://gh.gpt6666.org/de/analytics</loc><changefreq>hourly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://gh.gpt6666.org/de/status</loc><lastmod>2026-12-23</lastmod><changefreq>hourly</changefreq><priority>0.5</priority></url>
+  <url><loc>https://gh.gpt6666.org/de/docs</loc><changefreq>monthly</changefreq><priority>0.7</priority></url>
 </urlset>

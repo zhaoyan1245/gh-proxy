@@ -41,9 +41,36 @@ services:
       DAILY_BYTES_PER_IP: "${DAILY_BYTES_PER_IP:-0}"
       # 不限流的 IP（逗号分隔）；回环地址自动放行
       RATE_WHITELIST_IPS: "${RATE_WHITELIST_IPS:-}"
+      # —— 管理后台（/admin）——
+      # 初始账号仅在首次启动（admin-data 为空）时用于生成 scrypt 哈希；之后以 admin-data/admin.json 为准。
+      # 建议写在宿主机 /opt/gh-proxy/.env（chmod 600，不进 Git），不要提交到公开仓库。
+      ADMIN_USERNAME: "${ADMIN_USERNAME:-}"
+      ADMIN_PASSWORD: "${ADMIN_PASSWORD:-}"
+      ADMIN_DATA_DIR: "/app/data"
+      ADMIN_SESSION_TTL_HOURS: "${ADMIN_SESSION_TTL_HOURS:-8}"
+      # —— 邮件通知（Mailgun HTTP API，发送域名固定为 gpt6666.org）——
+      # 密钥建议只写在宿主机 /opt/gh-proxy/.env（chmod 600，不进 Git）
+      MAILGUN_KEY: "${MAILGUN_KEY:-}"
+      MAILGUN_DOMAIN: "${MAILGUN_DOMAIN:-gpt6666.org}"
+      MAILGUN_REGION: "${MAILGUN_REGION:-us}"
+      MAIL_FROM: "${MAIL_FROM:-GH-Proxy <noreply@gpt6666.org>}"
+      # 默认收件人，逗号分隔；也可在管理后台“邮件通知”页修改并持久化到 settings.json
+      NOTIFY_TO: "${NOTIFY_TO:-}"
+      NOTIFY_ENABLED: "${NOTIFY_ENABLED:-1}"
+      NOTIFY_LOGIN: "${NOTIFY_LOGIN:-1}"
+      NOTIFY_PASSWORD: "${NOTIFY_PASSWORD:-1}"
+      NOTIFY_SECURITY: "${NOTIFY_SECURITY:-1}"
+      # 安全拦截聚合阈值（默认 60 秒内 30 次触发告警，同告警 30 分钟内只发一次）
+      NOTIFY_SECURITY_THRESHOLD: "${NOTIFY_SECURITY_THRESHOLD:-30}"
+      NOTIFY_SECURITY_WINDOW_SEC: "${NOTIFY_SECURITY_WINDOW_SEC:-60}"
+      NOTIFY_COOLDOWN_MIN: "${NOTIFY_COOLDOWN_MIN:-30}"
+      PUBLIC_BASE_URL: "${PUBLIC_BASE_URL:-https://gh.gpt6666.org}"
+      MAIL_TIMEOUT_MS: "${MAIL_TIMEOUT_MS:-12000}"
     volumes:
       # Vue SPA 构建产物（frontend/dist），只读挂载
       - "./site-dist:/app/dist:ro"
+      # 管理后台持久化：admin.json（账号哈希）、settings.json（运行时配置）、audit.json（操作日志）
+      - "./admin-data:/app/data"
     # 流式转发不落地，但高并发连接缓冲仍会占内存；设上限避免拖垮宿主机
     mem_limit: 512m
     cpus: "1.0"

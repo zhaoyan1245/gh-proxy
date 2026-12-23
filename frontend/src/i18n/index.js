@@ -1,9 +1,15 @@
 import { computed } from 'vue'
 import { useRoute } from 'vue-router'
+import { ja } from './ja.js'
+import { ar } from './ar.js'
+import { th as thOverrides } from './th.js'
+import { es as esOverrides } from './es.js'
+import { fr as frOverrides } from './fr.js'
+import { de as deOverrides } from './de.js'
 
-export const messages = {
+const rawMessages = {
   zh: {
-    nav: { home: '首页', guide: '使用指南', faq: '常见问题', docker: 'Docker', services: '加速服务', lang: 'English', themeDark: '切换到白天主题', themeLight: '切换到夜间主题', nodeLabel: '切换加速节点', openMenu: '打开菜单', closeMenu: '关闭菜单' },
+    nav: { home: '首页', guide: '使用指南', faq: '常见问题', api: 'API 调用', docker: 'Docker', services: '加速服务', lang: 'English', themeDark: '切换到白天主题', themeLight: '切换到夜间主题', openMenu: '打开菜单', closeMenu: '关闭菜单', backTop: '返回顶部' },
     speed: {
       title: '节点测速',
       run: '开始测速',
@@ -21,9 +27,9 @@ export const messages = {
       { to: '/', icon: 'github', title: 'GitHub 加速', desc: 'Release、Raw、Archive、Gist 与 Clone 代理下载' },
       { to: '/docker', icon: 'docker', title: 'Docker 镜像', desc: 'Docker Hub、GHCR、GCR、Quay 拉取加速' },
       { to: '/npm', icon: 'npm', title: 'NPM 加速', desc: 'npm 包元数据与 tarball 下载代理' },
-      { to: '/sourceforge', icon: 'download', title: 'SourceForge 下载', desc: '解析镜像重定向，大文件直链加速' },
-      { to: '/opensheet', icon: 'sheet', title: '表格转 JSON', desc: '公开 Google Sheets 免认证转 JSON' },
-      { to: '/analytics', icon: 'stats', title: '流量统计', desc: '实时请求、分类占比与近 60 分钟趋势' }
+      { to: '/sourceforge', icon: 'sourceforge', title: 'SourceForge 下载', desc: '解析镜像重定向，大文件直链加速' },
+      { to: '/opensheet', icon: 'sheets', title: 'Google Sheets 转 JSON', desc: '公开 Google Sheets 免认证转 JSON' },
+      { to: '/analytics', icon: 'analytics', title: '流量统计', desc: '实时请求、分类占比与近 60 分钟趋势' }
     ],
     hero: {
       title: 'GH-Proxy',
@@ -36,11 +42,11 @@ export const messages = {
     eco: {
       title: '一站式加速生态',
       cards: [
-        { to: '/', title: 'GitHub 加速', desc: 'Release、Raw、Archive、Gist 与 Clone 代理下载。' },
-        { to: '/docker', title: 'Docker 镜像加速', desc: 'Docker Hub、GHCR、GCR、Quay 镜像拉取加速。' },
-        { to: '/npm', title: 'NPM 依赖加速', desc: 'npm 包元数据与 tarball 代理下载，完整性校验不变。' },
-        { to: '/sourceforge', title: 'SourceForge 下载', desc: '解析镜像重定向，大文件直链加速。' },
-        { to: '/opensheet', title: '表格转 JSON', desc: '公开 Google Sheets 免认证转为 JSON 接口。' }
+        { to: '/', icon: 'github', title: 'GitHub 加速', desc: 'Release、Raw、Archive、Gist 与 Clone 代理下载。' },
+        { to: '/docker', icon: 'docker', title: 'Docker 镜像加速', desc: 'Docker Hub、GHCR、GCR、Quay 镜像拉取加速。' },
+        { to: '/npm', icon: 'npm', title: 'NPM 依赖加速', desc: 'npm 包元数据与 tarball 代理下载，完整性校验不变。' },
+        { to: '/sourceforge', icon: 'sourceforge', title: 'SourceForge 下载', desc: '解析镜像重定向，大文件直链加速。' },
+        { to: '/opensheet', icon: 'sheets', title: 'Google Sheets 转 JSON', desc: '公开 Google Sheets 免认证转为 JSON 接口。' }
       ]
     },
     features: [
@@ -230,6 +236,7 @@ export const messages = {
       binaryTitle: '二进制依赖的限制',
       binaryDesc: 'esbuild、puppeteer、electron、node-sass 等包的预编译二进制是在安装脚本（postinstall）阶段从各自 CDN 或 GitHub Releases 下载的，不属于 registry 元数据与 tarball，本站不代理这部分流量。如需加速，可使用 npmmirror 维护的二进制镜像，具体环境变量以对应项目官方文档为准：',
       binaryUrl: 'https://registry.npmmirror.com/-/binary/',
+      binaryLink: '查看 npmmirror 二进制镜像 ↗',
       notes: [
         '仅代理公共包的元数据与 tarball 下载，不支持登录、发布、私有包以及 audit 等写接口。',
         'dist.integrity 与 shasum 原样透传，npm 仍会在本地校验下载包完整性。',
@@ -466,9 +473,16 @@ export const messages = {
       nodeTitle: '节点与上游',
       nodes: [
         '双节点架构：香港 VPS 主站直连 gh.gpt6666.org，Cloudflare Worker 边缘节点 cf-proxy.gpt6666.org，透明转发至 GitHub、Docker Hub、GHCR、GCR、Quay、SourceForge 与 Google Sheets 官方源',
-        '所有缓存均在内存中，不落盘；进程重启后统计数据重新从零累计'
+        '内存计数按天聚合持久化到主站磁盘（保留最近 90 天），容器重启不丢历史趋势；当前进程计数仍从零开始'
       ],
-      note: '本页统计为内存聚合数据：仅记录请求总数、分类、状态码与转发字节，不保存访问 IP、User-Agent 或具体仓库名称。',
+      note: '本页统计仅记录请求总数、分类、状态码与转发字节，不保存访问 IP、User-Agent 或具体仓库名称；历史趋势为主站按天聚合数据。',
+      dailyTitle: '近 7 / 30 天请求趋势（主站）',
+      dailyNote: '按 Asia/Shanghai 自然日聚合，仅保存计数与字节数；进程当前计数在内存中，每日历史落盘保留 90 天。',
+      range7: '近 7 天',
+      range30: '近 30 天',
+      dailyTotal: '请求',
+      dailyBytes: '流量',
+      dailyError: '错误',
       edgeNote: 'CF 边缘节点统计由 Worker 经 KV 跨实例聚合，为近似值；实例冷启动后重新累计，转发字节因实例间读写同步可能略偏低，与主站口径存在小幅差异。',
       mainNode: '主站 VPS',
       edgeNode: 'CF 边缘',
@@ -480,11 +494,53 @@ export const messages = {
       status: { '2xx': '2xx 成功', '3xx': '3xx 重定向', '4xx': '4xx 客户端', '5xx': '5xx 服务端' },
       securityTitle: '安全拦截',
       securityNote: '防护模块按原因聚合的拦截次数，仅做计数，不保存访问 IP、User-Agent 或目标地址；CF 边缘节点与平台级规则的拦截量以 Cloudflare 控制台统计为准。',
-      security: { hotlink: '防盗链', rate: '频率限制', busy: '并发限制', quota: '流量配额' }
+      security: { hotlink: '防盗链', rate: '频率限制', busy: '并发限制', quota: '流量配额', blocked: 'IP 黑名单' }
     },
+    notice: { maintenance: '维护中', notice: '公告', more: '查看详情', close: '关闭公告' },
+    apiDocs: {
+      title: '公开 API 文档',
+      subtitle: 'GH-Proxy 提供一组只读公开接口，供脚本、机器人与第三方看板直接调用；全部接口无需鉴权，受全站限流保护。',
+      baseLabel: '站点根地址',
+      copy: '复制',
+      copied: '已复制',
+      notesTitle: '通用说明',
+      notes: [
+        '接口均返回 UTF-8 JSON 或二进制流，允许跨域 GET/HEAD；不保存访问 IP、User-Agent 或具体仓库名。',
+        '请求受全站分层速率限制与每 IP 日出站配额约束，超限返回 429；高频调用请自行控制频率。',
+        '仓库解析接口的 repo 参数格式为 owner/repo；Google Sheets 需要保持“知道链接即可查看”的公开共享状态。'
+      ],
+      paramsLabel: '参数',
+      exampleLabel: '调用示例',
+      sections: [
+        {
+          id: 'github', icon: 'github', title: 'GitHub 加速与解析',
+          desc: '在任意 GitHub 链接前拼接站点根地址即可流式转发；仓库解析接口返回结构化元数据。',
+          items: [
+            { method: 'GET', path: '/https://github.com/{owner}/{repo}/releases/download/{tag}/{file}', title: 'Release / Raw / Archive 代理', desc: '原样拼接完整 GitHub URL，透明转发并支持 Range 断点续传。', code: 'curl -L -O "https://gh.gpt6666.org/https://github.com/clash-verge-rev/clash-verge-rev/releases/download/v2.6.0/Clash.Verge_2.6.0_x64-setup.exe"' },
+            { method: 'GET', path: '/api/releases?repo={owner}/{repo}', title: '解析仓库 Releases', desc: '返回最新版本、资产列表、大小与下载地址，结果在内存中短暂缓存。', params: [['repo', '必填，owner/repo 格式的仓库标识']], code: 'curl "https://gh.gpt6666.org/api/releases?repo=clash-verge-rev/clash-verge-rev"' },
+            { method: 'GET', path: '/api/branches?repo={owner}/{repo}', title: '解析分支列表', desc: '返回默认分支与分支列表，用于选择源码打包。', params: [['repo', '必填，owner/repo']], code: 'curl "https://gh.gpt6666.org/api/branches?repo=clash-verge-rev/clash-verge-rev"' },
+            { method: 'GET', path: '/api/readme?repo={owner}/{repo}', title: '解析 README', desc: '返回仓库元信息、默认分支与 README 原文。', params: [['repo', '必填，owner/repo']], code: 'curl "https://gh.gpt6666.org/api/readme?repo=clash-verge-rev/clash-verge-rev"' }
+          ]
+        },
+        {
+          id: 'mirror', icon: 'cube', title: '镜像与转换接口',
+          desc: 'Docker、NPM、SourceForge 与 Google Sheets 的一站式加速入口。',
+          items: [
+            { method: 'GET', path: '/v2/{registry}/{repo}/manifests/{ref}', title: 'Docker Registry 镜像代理', desc: 'Docker 客户端直接拉取 gh.gpt6666.org/{image}，或配置为 registry-mirrors。', code: 'docker pull gh.gpt6666.org/library/nginx:latest' },
+            { method: 'GET', path: '/npm/{package}', title: 'NPM Registry 镜像', desc: '代理 package 元数据并改写 tarball 地址，integrity 校验保持不变；仅支持只读安装链路。', code: 'npm config set registry https://gh.gpt6666.org/npm/\nnpm install lodash' },
+            { method: 'GET', path: '/api/sf?url={sourceforgeUrl}', title: 'SourceForge 目录解析', desc: '解析项目文件目录或 RSS，返回条目名称、路径、大小与下载链接。', params: [['url', 'SourceForge 项目或文件页面地址'], ['project / path', '可选，代替 url 直接指定项目与子目录']], code: 'curl "https://gh.gpt6666.org/api/sf?url=https://sourceforge.net/projects/sevenzip/"' },
+            { method: 'GET', path: '/api/sheets?id={sheetId}&sheet={name}&raw=1', title: 'Google Sheets 转 JSON', desc: '将公开表格转换为对象数组，首行为字段名；raw=1 返回原始显示值。', params: [['id', '必填，Google Sheets 文档 ID'], ['sheet', '可选，工作表名称'], ['raw', '可选，1 表示返回原始值']], code: 'curl "https://gh.gpt6666.org/api/sheets?id=1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgvE2upms&raw=1"' }
+          ]
+        },
+      ]
+    },
+    ad: { label: '广告', cta: '了解详情' },
+    status: {"title": "服务状态", "subtitle": "查看主站与边缘节点的实时可用性、上游服务状态和最近事件。", "refresh": "刷新状态", "loading": "加载中…", "updated": "更新于", "autoNote": "每 30 秒自动刷新", "maintenance": "维护提示", "loadFail": "状态加载失败，请稍后重试", "nodeTitle": "加速节点", "latency": "延迟", "availability": "可用率", "samples": "近期延迟", "noData": "暂无探测数据", "lastCheck": "最近检查", "services": "上游服务", "servicesNote": "每 5 分钟探测一次", "events": "最近事件", "eventsEmpty": "暂无节点异常事件", "eventUp": "节点已恢复", "eventDown": "节点不可用", "backHome": "返回首页", "viewAnalytics": "查看流量统计", "viewDocs": "API 文档", "overall": {"operational": "所有服务运行正常", "degraded": "部分服务出现波动", "down": "服务暂不可用", "unknown": "正在获取状态"}, "overallDesc": {"operational": "主站节点与上游服务均响应正常。", "degraded": "部分节点或上游服务出现异常，其余功能仍可使用。", "down": "主站与边缘节点均不可用。", "unknown": "正在等待首次巡检结果。"}, "nodeNames": {"main": "主站 VPS", "edge": "CF 边缘"}, "svcNames": {"github": "GitHub", "docker": "Docker Hub", "npm": "NPM", "sourceforge": "SourceForge", "sheets": "Google Sheets"}, "nodeState": {"up": "正常", "down": "不可用", "unknown": "未知"}, "svcState": {"up": "正常", "down": "异常", "unknown": "探测中"}},
+    notFound: {"title": "页面不存在", "desc": "你访问的页面不存在，可能链接已失效或输入有误。", "home": "返回首页", "status": "查看服务状态"},
     footer: '© GH-Proxy · GitHub 全球加速网关',
     footerSource: '开源仓库',
     seo: {
+      status: {"title": "服务状态 · GH-Proxy", "description": "GH-Proxy 主站与 CF 边缘节点实时可用性、上游服务状态与最近事件，每 30 秒自动刷新。"}, notfound: {"title": "页面不存在 · GH-Proxy", "description": "请求的页面不存在或链接已失效。"},
       home: { title: 'GH-Proxy · GitHub 全球加速网关', description: '粘贴仓库链接，解析 Release 版本、分支源码与 README；Release 资产、Raw、Archive、Gist、Git Clone 与 REST API 流式转发，并提供 Docker Hub 镜像加速。' },
       guide: { title: '使用指南 · GH-Proxy', description: '在任意 GitHub 链接前拼接本站域名即可加速下载；涵盖 Release 资产、Raw、Archive、Gist、Git Clone 与 Git 全局改写的完整用法。' },
       faq: { title: '常见问题 · GH-Proxy', description: 'Releases 页面为何空白、断点续传与多线程下载、429 限流、私有仓库安全、缓存策略与支持资源范围等常见问题解答。' },
@@ -495,12 +551,13 @@ export const messages = {
       about: { title: '关于服务 · GH-Proxy', description: '本站定位，提供的 GitHub、Docker、SourceForge 与表格转 JSON 加速服务，以及运行原则与安全机制说明。' },
       terms: { title: '服务条款 · GH-Proxy', description: '使用本加速服务前的条款确认、合法使用规范、禁止行为与技术中立免责声明。' },
       privacy: { title: '隐私政策 · GH-Proxy', description: '本站信息收集范围、数据传输与内存缓存策略、第三方服务说明与隐私反馈渠道。' },
-      analytics: { title: '流量统计 · GH-Proxy', description: '实时请求总数、服务分类占比、状态码分布与近 60 分钟请求趋势，内存聚合、不落盘。' }
+      analytics: { title: '流量统计 · GH-Proxy', description: '实时请求总数、服务分类占比、状态码分布、近 60 分钟趋势与近 30 天每日历史聚合。' },
+      docs: { title: '公开 API 文档 · GH-Proxy', description: 'GH-Proxy 公开接口文档：GitHub 代理与仓库解析、Docker / NPM 镜像、SourceForge 与 Google Sheets 转 JSON。' }
     }
   },
 
   en: {
-    nav: { home: 'Home', guide: 'Guide', faq: 'FAQ', docker: 'Docker', services: 'Services', lang: '简体中文', themeDark: 'Switch to light theme', themeLight: 'Switch to dark theme', nodeLabel: 'Switch acceleration node', openMenu: 'Open menu', closeMenu: 'Close menu' },
+    nav: { home: 'Home', guide: 'Guide', faq: 'FAQ', api: 'API Calls', docker: 'Docker', services: 'Services', lang: '简体中文', themeDark: 'Switch to light theme', themeLight: 'Switch to dark theme', openMenu: 'Open menu', closeMenu: 'Close menu', backTop: 'Back to top' },
     speed: {
       title: 'Node Speed Test',
       run: 'Run test',
@@ -518,9 +575,9 @@ export const messages = {
       { to: '/', icon: 'github', title: 'GitHub proxy', desc: 'Proxy Release, Raw, Archive, Gist and Clone downloads' },
       { to: '/docker', icon: 'docker', title: 'Docker images', desc: 'Accelerate Docker Hub, GHCR, GCR, Quay pulls' },
       { to: '/npm', icon: 'npm', title: 'npm mirror', desc: 'Proxy npm package metadata and tarball downloads' },
-      { to: '/sourceforge', icon: 'download', title: 'SourceForge', desc: 'Resolve mirror redirects and direct downloads' },
-      { to: '/opensheet', icon: 'sheet', title: 'Sheets to JSON', desc: 'Turn public Google Sheets into JSON without auth' },
-      { to: '/analytics', icon: 'stats', title: 'Traffic stats', desc: 'Live requests, category share and last 60 min trend' }
+      { to: '/sourceforge', icon: 'sourceforge', title: 'SourceForge', desc: 'Resolve mirror redirects and direct downloads' },
+      { to: '/opensheet', icon: 'sheets', title: 'Sheets to JSON', desc: 'Turn public Google Sheets into JSON without auth' },
+      { to: '/analytics', icon: 'analytics', title: 'Traffic stats', desc: 'Live requests, category share and last 60 min trend' }
     ],
     hero: {
       title: 'GH-Proxy',
@@ -533,11 +590,11 @@ export const messages = {
     eco: {
       title: 'One-stop acceleration ecosystem',
       cards: [
-        { to: '/', title: 'GitHub proxy', desc: 'Proxy Release, Raw, Archive, Gist and Clone downloads.' },
-        { to: '/docker', title: 'Docker image mirror', desc: 'Pull Docker Hub, GHCR, GCR and Quay images through the proxy.' },
-        { to: '/npm', title: 'npm mirror', desc: 'Proxy npm metadata and tarballs with integrity checks intact.' },
-        { to: '/sourceforge', title: 'SourceForge mirror', desc: 'Resolve mirror redirects and accelerate large file direct links.' },
-        { to: '/opensheet', title: 'Sheets to JSON', desc: 'Turn a public Google Sheet into a JSON API without auth.' }
+        { to: '/', icon: 'github', title: 'GitHub proxy', desc: 'Proxy Release, Raw, Archive, Gist and Clone downloads.' },
+        { to: '/docker', icon: 'docker', title: 'Docker image mirror', desc: 'Pull Docker Hub, GHCR, GCR and Quay images through the proxy.' },
+        { to: '/npm', icon: 'npm', title: 'npm mirror', desc: 'Proxy npm metadata and tarballs with integrity checks intact.' },
+        { to: '/sourceforge', icon: 'sourceforge', title: 'SourceForge mirror', desc: 'Resolve mirror redirects and accelerate large file direct links.' },
+        { to: '/opensheet', icon: 'sheets', title: 'Sheets to JSON', desc: 'Turn a public Google Sheet into a JSON API without auth.' }
       ]
     },
     features: [
@@ -727,6 +784,7 @@ export const messages = {
       binaryTitle: 'Native binary limitation',
       binaryDesc: 'Prebuilt binaries for packages such as esbuild, puppeteer, electron and node-sass are downloaded from their own CDNs or GitHub Releases during postinstall scripts; they are not registry metadata or tarballs and are not proxied here. For mirrors, see the binaries maintained by npmmirror and check each project’s own documentation for the exact environment variables:',
       binaryUrl: 'https://registry.npmmirror.com/-/binary/',
+      binaryLink: 'View npmmirror binary mirror ↗',
       notes: [
         'Only public package metadata and tarball downloads are supported; login, publish, private packages and audit writes are not.',
         'dist.integrity and shasum are passed through unchanged, so npm still verifies package integrity locally.',
@@ -963,9 +1021,16 @@ export const messages = {
       nodeTitle: 'Node and upstreams',
       nodes: [
         'Two-node setup: the main node on a Hong Kong VPS, gh.gpt6666.org, and a Cloudflare Worker edge node, cf-proxy.gpt6666.org, transparently forwarding to GitHub, Docker Hub, GHCR, GCR, Quay, SourceForge and Google Sheets upstreams',
-        'All caching stays in memory and nothing is persisted to disk; counters reset from zero after a process restart'
+        'In-memory counters are also aggregated per day and persisted on the main node for 90 days, so history survives restarts while the current-process counters start from zero'
       ],
-      note: 'Stats are aggregated in memory: only request totals, categories, status codes and relayed bytes are recorded. Visitor IPs, User-Agents and specific repo names are not stored.',
+      note: 'Only request totals, categories, status codes and relayed bytes are recorded. Visitor IPs, User-Agents and specific repo names are not stored; daily history comes from the main node.',
+      dailyTitle: 'Requests · last 7 / 30 days (main node)',
+      dailyNote: 'Aggregated by Asia/Shanghai calendar day with counts and bytes only. Current-process counters live in memory; daily history is stored for 90 days.',
+      range7: '7 days',
+      range30: '30 days',
+      dailyTotal: 'Requests',
+      dailyBytes: 'Traffic',
+      dailyError: 'Errors',
       edgeNote: 'Edge-node stats are aggregated across Worker isolates through KV and are approximate; counters reset after an isolate cold start, and relayed bytes may read slightly low due to cross-isolate sync, so figures can differ a little from the main node.',
       mainNode: 'Main VPS',
       edgeNode: 'CF Edge',
@@ -977,11 +1042,53 @@ export const messages = {
       status: { '2xx': '2xx success', '3xx': '3xx redirect', '4xx': '4xx client', '5xx': '5xx server' },
       securityTitle: 'Security blocks',
       securityNote: 'Blocks aggregated by reason. Only counters are kept — no IPs, User-Agents or target URLs. Blocks on the CF edge node and platform rules are reported in the Cloudflare dashboard.',
-      security: { hotlink: 'Hotlink', rate: 'Rate limit', busy: 'Concurrency', quota: 'Traffic quota' }
+      security: { hotlink: 'Hotlink', rate: 'Rate limit', busy: 'Concurrency', quota: 'Traffic quota', blocked: 'IP blocklist' }
     },
+    notice: { maintenance: 'Maintenance', notice: 'Notice', more: 'Learn more', close: 'Dismiss notice' },
+    apiDocs: {
+      title: 'Public API Docs',
+      subtitle: 'GH-Proxy exposes a set of read-only public endpoints for scripts, bots and dashboards. No authentication is required; all endpoints share site-wide rate limits.',
+      baseLabel: 'Base URL',
+      copy: 'Copy',
+      copied: 'Copied',
+      notesTitle: 'General notes',
+      notes: [
+        'All endpoints return UTF-8 JSON or binary streams and allow cross-origin GET/HEAD; no visitor IP, User-Agent or repo name is stored.',
+        'Requests are subject to tiered rate limits and a daily per-IP egress quota; exceeding them returns 429.',
+        'The repo query parameter uses owner/repo format; Google Sheets must be shared as “anyone with the link can view”.'
+      ],
+      paramsLabel: 'Parameters',
+      exampleLabel: 'Example',
+      sections: [
+        {
+          id: 'github', icon: 'github', title: 'GitHub proxy & parsing',
+          desc: 'Prepend the base URL to any GitHub link for streaming proxy, or call the structured parsing endpoints.',
+          items: [
+            { method: 'GET', path: '/https://github.com/{owner}/{repo}/releases/download/{tag}/{file}', title: 'Release / Raw / Archive proxy', desc: 'Prepend the full GitHub URL verbatim; streams transparently with Range resume support.', code: 'curl -L -O "https://gh.gpt6666.org/https://github.com/clash-verge-rev/clash-verge-rev/releases/download/v2.6.0/Clash.Verge_2.6.0_x64-setup.exe"' },
+            { method: 'GET', path: '/api/releases?repo={owner}/{repo}', title: 'Parse repository releases', desc: 'Returns the latest release, assets, sizes and download URLs with a short in-memory cache.', params: [['repo', 'Required, owner/repo']], code: 'curl "https://gh.gpt6666.org/api/releases?repo=clash-verge-rev/clash-verge-rev"' },
+            { method: 'GET', path: '/api/branches?repo={owner}/{repo}', title: 'Parse repository branches', desc: 'Returns the default branch and branch list for archive downloads.', params: [['repo', 'Required, owner/repo']], code: 'curl "https://gh.gpt6666.org/api/branches?repo=clash-verge-rev/clash-verge-rev"' },
+            { method: 'GET', path: '/api/readme?repo={owner}/{repo}', title: 'Parse README', desc: 'Returns repository metadata, default branch and raw README content.', params: [['repo', 'Required, owner/repo']], code: 'curl "https://gh.gpt6666.org/api/readme?repo=clash-verge-rev/clash-verge-rev"' }
+          ]
+        },
+        {
+          id: 'mirror', icon: 'cube', title: 'Mirrors & converters',
+          desc: 'Docker, npm, SourceForge and Google Sheets acceleration endpoints.',
+          items: [
+            { method: 'GET', path: '/v2/{registry}/{repo}/manifests/{ref}', title: 'Docker Registry mirror', desc: 'Pull gh.gpt6666.org/{image} directly or configure it as a registry mirror.', code: 'docker pull gh.gpt6666.org/library/nginx:latest' },
+            { method: 'GET', path: '/npm/{package}', title: 'npm registry mirror', desc: 'Proxies package metadata and rewrites tarball URLs while keeping integrity checks intact; read-only install path.', code: 'npm config set registry https://gh.gpt6666.org/npm/\nnpm install lodash' },
+            { method: 'GET', path: '/api/sf?url={sourceforgeUrl}', title: 'SourceForge directory parser', desc: 'Parses a project directory or RSS feed into items with names, paths, sizes and download links.', params: [['url', 'SourceForge project or file page URL'], ['project / path', 'Optional alternatives to url']], code: 'curl "https://gh.gpt6666.org/api/sf?url=https://sourceforge.net/projects/sevenzip/"' },
+            { method: 'GET', path: '/api/sheets?id={sheetId}&sheet={name}&raw=1', title: 'Google Sheets to JSON', desc: 'Converts a public sheet into an array of objects using the first row as keys; raw=1 keeps displayed values.', params: [['id', 'Required, Google Sheets document ID'], ['sheet', 'Optional worksheet name'], ['raw', 'Optional, 1 for raw values']], code: 'curl "https://gh.gpt6666.org/api/sheets?id=1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgvE2upms&raw=1"' }
+          ]
+        },
+      ]
+    },
+    ad: { label: 'Ad', cta: 'Learn more' },
+  status: {"title": "Service Status", "subtitle": "Live availability of the main and edge nodes, upstream services and recent events.", "refresh": "Refresh", "loading": "Loading…", "updated": "Updated", "autoNote": "Refreshes every 30 seconds", "maintenance": "Maintenance notice", "loadFail": "Failed to load status. Please try again later.", "nodeTitle": "Acceleration nodes", "latency": "Latency", "availability": "Availability", "samples": "Recent latency", "noData": "No probe data yet", "lastCheck": "Last check", "services": "Upstream services", "servicesNote": "Probed every 5 minutes", "events": "Recent events", "eventsEmpty": "No node incidents recorded", "eventUp": "Node recovered", "eventDown": "Node unavailable", "backHome": "Back to home", "viewAnalytics": "View traffic stats", "viewDocs": "API docs", "overall": {"operational": "All services operational", "degraded": "Partial service degradation", "down": "Service unavailable", "unknown": "Checking status"}, "overallDesc": {"operational": "The main node and upstream services are responding normally.", "degraded": "Some nodes or upstream services are degraded; other features remain available.", "down": "Both the main and edge nodes are unavailable.", "unknown": "Waiting for the first health check."}, "nodeNames": {"main": "Main VPS", "edge": "CF Edge"}, "svcNames": {"github": "GitHub", "docker": "Docker Hub", "npm": "NPM", "sourceforge": "SourceForge", "sheets": "Google Sheets"}, "nodeState": {"up": "Operational", "down": "Unavailable", "unknown": "Unknown"}, "svcState": {"up": "Operational", "down": "Degraded", "unknown": "Checking"}},
+  notFound: {"title": "Page not found", "desc": "The page you requested does not exist. The link may be outdated or mistyped.", "home": "Back to home", "status": "Service status"},
     footer: '© GH-Proxy · GitHub Acceleration Gateway',
     footerSource: 'Source Code',
     seo: {
+      status: {"title": "Service Status · GH-Proxy", "description": "Live availability of GH-Proxy main and CF edge nodes, upstream services and recent events, refreshed every 30 seconds."}, notfound: {"title": "Page Not Found · GH-Proxy", "description": "The requested page does not exist or the link has expired."},
       home: { title: 'GH-Proxy · GitHub Acceleration Gateway', description: 'Paste a repo to parse releases, branches and README; stream Release assets, Raw, Archive, Gist, Git Clone and REST API, with a Docker Hub mirror.' },
       guide: { title: 'Guide · GH-Proxy', description: 'Prepend this site to any GitHub URL to accelerate downloads, covering Release assets, Raw, Archive, Gist, Git Clone and global git rewrite.' },
       faq: { title: 'FAQ · GH-Proxy', description: 'Why Releases pages look blank, resume and multi-threaded download, 429 throttling, private repo safety, caching policy and supported resources.' },
@@ -992,14 +1099,88 @@ export const messages = {
       about: { title: 'About · GH-Proxy', description: 'What this site is, the GitHub, Docker, SourceForge and Sheets-to-JSON accelerators it offers, and its principles and security practices.' },
       terms: { title: 'Terms of Service · GH-Proxy', description: 'Terms acceptance, permitted use, prohibited conduct and the technical-neutrality disclaimer for this acceleration service.' },
       privacy: { title: 'Privacy Policy · GH-Proxy', description: 'What information is collected, how data is handled and cached in memory, third-party services, and how to raise privacy feedback.' },
-      analytics: { title: 'Traffic Stats · GH-Proxy', description: 'Live request totals, service share, status-code breakdown and the last 60-minute trend, aggregated in memory only.' }
+      analytics: { title: 'Traffic Stats · GH-Proxy', description: 'Live request totals, service share, status codes, last 60-minute trend and 30-day daily history.' },
+      docs: { title: 'Public API Docs · GH-Proxy', description: 'GH-Proxy public API reference: GitHub proxy and repo parsing, Docker / npm mirrors, SourceForge and Sheets to JSON.' }
     }
+  },
+  ja,
+  ar
+}
+
+// 语言包按需覆盖：代码块、URL 等通用内容自动继承英文，减少重复维护
+function mergeLocale(base, over) {
+  if (Array.isArray(base)) {
+    if (!Array.isArray(over)) return base
+    return base.map((item, i) => (i < over.length ? mergeLocale(item, over[i]) : item))
   }
+  if (base && typeof base === 'object') {
+    if (!over || typeof over !== 'object') return base
+    const out = { ...base }
+    for (const key of Object.keys(over)) {
+      out[key] = key in base ? mergeLocale(base[key], over[key]) : over[key]
+    }
+    return out
+  }
+  return typeof over === 'string' ? over : base
+}
+
+export const messages = {
+  ...rawMessages,
+  th: mergeLocale(rawMessages.en, thOverrides),
+  es: mergeLocale(rawMessages.en, esOverrides),
+  fr: mergeLocale(rawMessages.en, frOverrides),
+  de: mergeLocale(rawMessages.en, deOverrides)
+}
+
+export const LANGS = [
+  { code: 'zh', label: '简体中文', short: 'ZH', prefix: '' },
+  { code: 'en', label: 'English', short: 'EN', prefix: '/en' },
+  { code: 'ja', label: '日本語', short: 'JA', prefix: '/ja' },
+  { code: 'ar', label: 'العربية', short: 'AR', prefix: '/ar' },
+  { code: 'th', label: 'ไทย', short: 'TH', prefix: '/th' },
+  { code: 'es', label: 'Español', short: 'ES', prefix: '/es' },
+  { code: 'fr', label: 'Français', short: 'FR', prefix: '/fr' },
+  { code: 'de', label: 'Deutsch', short: 'DE', prefix: '/de' }
+]
+
+const LANG_STORAGE_KEY = 'gh-proxy-lang'
+let preferredLang
+let preferredLoaded = false
+
+export function normalizeLang(input) {
+  const base = String(input || '').toLowerCase().split('-')[0]
+  return LANGS.some((l) => l.code === base) ? base : null
+}
+export function getPreferredLang() {
+  if (!preferredLoaded) {
+    preferredLoaded = true
+    try { preferredLang = normalizeLang(localStorage.getItem(LANG_STORAGE_KEY)) } catch { preferredLang = null }
+  }
+  return preferredLang
+}
+export function setPreferredLang(code) {
+  const normalized = normalizeLang(code)
+  preferredLang = normalized
+  preferredLoaded = true
+  try {
+    if (normalized) localStorage.setItem(LANG_STORAGE_KEY, normalized)
+  } catch { /* 隐私模式忽略 */ }
+}
+export function detectBrowserLang() {
+  if (typeof navigator === 'undefined') return null
+  const list = Array.isArray(navigator.languages) && navigator.languages.length
+    ? navigator.languages
+    : [navigator.language]
+  for (const item of list) {
+    const code = normalizeLang(item)
+    if (code) return code
+  }
+  return null
 }
 
 export function useI18n() {
   const route = useRoute()
-  const lang = computed(() => (route.meta.lang === 'en' ? 'en' : 'zh'))
+  const lang = computed(() => (messages[route.meta.lang] ? route.meta.lang : 'zh'))
   const t = computed(() => messages[lang.value])
   return { lang, t }
 }

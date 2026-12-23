@@ -3,6 +3,7 @@ import { ref, computed } from 'vue'
 import { useI18n } from '../i18n'
 import { useCopy } from '../composables/useCopy'
 import { useProxyNode } from '../composables/useProxyNode'
+import AppIcon from './AppIcon.vue'
 
 const { t } = useI18n()
 const { nodeUrl } = useProxyNode()
@@ -56,7 +57,7 @@ function fill(v) { input.value = v }
     />
     <div class="dc-tabs">
       <button v-for="tab in tabs" :key="tab.k" :class="{ on: mode === tab.k }" @click="mode = tab.k">
-        {{ tab.label }}
+        <AppIcon v-if="tab.k === 'pull'" name="docker" class="ico dc-tab-ico ic-docker" />{{ tab.label }}
       </button>
     </div>
     <div class="dc-out">
@@ -86,25 +87,27 @@ function fill(v) { input.value = v }
 .dc-input::placeholder { color: var(--text-3); }
 .dc-tabs { display: flex; gap: 8px; flex-wrap: wrap; margin: 14px 0 12px; }
 .dc-tabs button {
-  font: inherit; font-size: 13px; padding: 8px 13px; border-radius: 14px; cursor: pointer;
+  display: inline-flex; align-items: center; gap: 6px;
+  font: inherit; font-size: 14px; padding: 8px 13px; border-radius: 14px; cursor: pointer;
   border: 1px solid transparent; background: var(--chip-bg); color: var(--text-2); transition: .18s;
 }
+.dc-tab-ico { font-size: 14px; }
 .dc-tabs button.on { color: var(--text-1); background: var(--active-bg); border-color: var(--brand-3); }
 .dc-out {
   display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
   background: var(--pre-bg); border: 1px solid var(--code-border); border-radius: 12px; padding: 12px 14px;
 }
-.dc-out code { flex: 1; min-width: 220px; font-size: 13px; color: var(--text-1); word-break: break-all; }
+.dc-out code { flex: 1; min-width: 220px; font-size: 14px; color: var(--text-1); word-break: break-all; }
 .dc-copy {
   background: var(--chip-bg); border: 1px solid var(--border); color: var(--text-1);
-  border-radius: 10px; padding: 8px 13px; font-size: 12.5px; cursor: pointer; white-space: nowrap; transition: .18s;
+  border-radius: 10px; padding: 8px 13px; font-size: 13px; cursor: pointer; white-space: nowrap; transition: .18s;
 }
 .dc-copy:hover:not(:disabled) { background: var(--hover-bg); }
 .dc-copy:disabled { opacity: .5; cursor: not-allowed; }
 .dc-examples { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
-.dc-ex-label { font-size: 12.5px; color: var(--text-3); }
+.dc-ex-label { font-size: 13px; color: var(--text-3); }
 .dc-examples button {
-  font: inherit; font-size: 12.5px; padding: 6px 12px; border-radius: 999px; cursor: pointer;
+  font: inherit; font-size: 13px; padding: 6px 12px; border-radius: 999px; cursor: pointer;
   background: var(--chip-bg); border: 1px solid var(--border); color: var(--text-2); transition: .18s;
 }
 .dc-examples button:hover { background: var(--hover-bg); color: var(--text-1); }

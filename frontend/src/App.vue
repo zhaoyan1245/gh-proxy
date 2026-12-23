@@ -1,28 +1,31 @@
 <script setup>
 import { ref, computed, watch, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { useI18n } from './i18n'
+import { useI18n, LANGS, setPreferredLang } from './i18n'
 import { useTheme } from './composables/useTheme'
-import { useProxyNode } from './composables/useProxyNode'
 import { REPO_URL } from './config'
+import { toGoUrl } from './utils/go'
+import { applySiteFont } from './utils/siteFont'
+import AppIcon from './components/AppIcon.vue'
+import AdSlot from './components/AdSlot.vue'
 
 const route = useRoute()
 const router = useRouter()
 const { lang, t } = useI18n()
 const { isDark, toggle } = useTheme()
-const { NODES, nodeId, setNode } = useProxyNode()
 
-const prefix = computed(() => (lang.value === 'en' ? '/en' : ''))
+const prefix = computed(() => (lang.value === 'zh' ? '' : '/' + lang.value))
+// 管理后台使用独立布局，隐藏公开导航、页脚与阅读进度浮层
+const isAdmin = computed(() => route.path === '/admin' || route.path.startsWith('/admin/'))
 const normPath = (p) => (p && p.length > 1 ? p.replace(/\/$/, '') : p || '/')
 const links = computed(() => [
   { to: prefix.value + '/', label: t.value.nav.home },
   { to: prefix.value + '/guide', label: t.value.nav.guide },
-  { to: prefix.value + '/faq', label: t.value.nav.faq }
+  { to: prefix.value + '/faq', label: t.value.nav.faq },
+  { to: prefix.value + '/docs', label: t.value.nav.api, api: true },
 ])
 
-const services = computed(() =>
-  t.value.services.map((s) => ({ ...s, to: prefix.value + s.to }))
-)
+const services = computed(() => t.value.services.map((s) => ({ ...s, to: prefix.value + s.to })))
 
 const dropOpen = ref(false)
 const triggerRef = ref(null)
@@ -30,22 +33,163 @@ const menuRef = ref(null)
 const menuStyle = ref({})
 let leaveTimer = null
 
+// 语言下拉选择
+const langOpen = ref(false)
+const langRef = ref(null)
+const currentLang = computed(() => LANGS.find((l) => l.code === lang.value) || LANGS[0])
+function toggleLang(e) {
+  e.stopPropagation()
+  closeDrop()
+  langOpen.value = !langOpen.value
+}
+function closeLang() {
+  langOpen.value = false
+}
+function setLang(code) {
+  langOpen.value = false
+  closeMobile()
+  setPreferredLang(code)
+  const clean = route.path.replace(/^\/(en|ja|ar|th|es|fr|de)(?=\/|$)/, '') || '/'
+  let target = '/'
+  if (code && code !== 'zh') target = clean === '/' ? '/' + code : '/' + code + clean
+  else target = clean
+  if (target === route.path) return
+  router.push({ path: target, query: route.query, hash: route.hash })
+}
+
 // 移动端汉堡折叠菜单
 const navRef = ref(null)
 const mobileOpen = ref(false)
-function openMobile() { mobileOpen.value = true }
-function closeMobile() { mobileOpen.value = false }
-function toggleMobile() { mobileOpen.value = !mobileOpen.value }
-watch(() => route.fullPath, () => { mobileOpen.value = false; closeDrop() })
-
-const serviceIcons = {
-  github: 'M6 3v13 M6 19a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM18 8a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM6 16c0-3.3 2.7-5.5 6-5.5h6',
-  docker: 'M12 2.5 3 7.5l9 5 9-5-9-5ZM3 12.5l9 5 9-5M3 17.5l9 5 9-5',
-  npm: 'M21 8 12 3 3 8v8l9 5 9-5V8Z M3 8l9 5 9-5 M12 13v8',
-  download: 'M12 3v12 M7 10l5 5 5-5 M5 21h14',
-  sheet: 'M4 4h16v16H4z M4 10.5h16 M4 15.5h16 M10 10.5v9.5',
-  stats: 'M5 20V10 M12 20V4 M19 20v-7'
+function openMobile() {
+  mobileOpen.value = true
 }
+function closeMobile() {
+  mobileOpen.value = false
+}
+function toggleMobile() {
+  mobileOpen.value = !mobileOpen.value
+}
+// 软键盘弹起时，Android 首次点按可能被系统用于收键盘；pointerdown 主动让输入失焦，
+// 后续 click 仍会正常派发到按钮完成开关，避免“第一次点没反应”。
+function blurActive() {
+  const el = document.activeElement
+  if (el && typeof el.blur === 'function') el.blur()
+}
+watch(
+  () => route.fullPath,
+  () => {
+    mobileOpen.value = false
+    closeDrop()
+    closeLang()
+  },
+)
+// 路由路径切换时回到顶部；仅监听 path，同页 hash 锚点（如指南目录）不受影响
+watch(
+  () => route.path,
+  () => {
+    window.scrollTo({ top: 0 })
+  },
+)
+// 菜单展开时锁定背景滚动，减少滚动穿透与移动端地址栏收展造成的视口抖动
+watch(mobileOpen, (open) => {
+  document.body.style.overflow = open ? 'hidden' : ''
+})
+
+// 桌面主导航滑动指示器：实测当前激活链接位置，用 transform/width 过渡
+// 站点公告 / 维护模式（公开接口 /api/site）
+const siteInfo = ref(null)
+const bannerDismissed = ref(false)
+const banner = computed(() => {
+  const si = siteInfo.value
+  if (!si) return null
+  if (si.maintenance && si.maintenance.enabled) {
+    return { type: 'maintenance', level: 'warning', title: t.value.notice.maintenance, body: si.maintenance.message }
+  }
+  const a = si.announcement
+  if (a && a.enabled && !bannerDismissed.value) {
+    return { type: 'announcement', level: a.level || 'info', title: a.title, body: a.body, link: a.link }
+  }
+  return null
+})
+async function loadSiteInfo() {
+  try {
+    const r = await fetch('/api/site', { cache: 'no-store' })
+    if (r.ok) {
+      siteInfo.value = await r.json()
+      applySiteFont(siteInfo.value.font)
+    }
+  } catch {
+    /* 公告接口失败不影响页面 */
+  }
+}
+
+const primaryRef = ref(null)
+const indicatorStyle = ref({
+  width: '0px',
+  height: '0px',
+  transform: 'translateX(0px) translateY(-50%)',
+  opacity: 0,
+})
+let primaryRO = null
+
+function updateIndicator() {
+  const root = primaryRef.value
+  if (!root) return
+  const active = root.querySelector('a.router-link-exact-active') || root.querySelector('a.router-link-active')
+  if (!active) {
+    indicatorStyle.value = { ...indicatorStyle.value, opacity: 0 }
+    return
+  }
+  indicatorStyle.value = {
+    width: `${active.offsetWidth}px`,
+    height: `${active.offsetHeight}px`,
+    transform: `translateX(${active.offsetLeft}px) translateY(-50%)`,
+    opacity: 1,
+  }
+}
+function scheduleIndicator() {
+  nextTick(() => requestAnimationFrame(updateIndicator))
+}
+function prefersReducedMotion() {
+  return (
+    typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  )
+}
+// 切页时 Dock 轻微联动入场（仅合成属性，结束后无 transform 残留，不影响下拉定位）
+function pulseDock() {
+  const el = navRef.value
+  if (!el || prefersReducedMotion() || typeof el.animate !== 'function') return
+  el.animate(
+    [
+      { opacity: 0.6, transform: 'translateY(-5px)' },
+      { opacity: 1, transform: 'translateY(0)' },
+    ],
+    { duration: 260, easing: 'cubic-bezier(.22,.61,.36,1)' },
+  )
+}
+watch(
+  () => route.path,
+  () => {
+    pulseDock()
+    scheduleIndicator()
+  },
+)
+onMounted(() => {
+  loadSiteInfo()
+  scheduleIndicator()
+  if (typeof ResizeObserver !== 'undefined' && primaryRef.value) {
+    primaryRO = new ResizeObserver(updateIndicator)
+    primaryRO.observe(primaryRef.value)
+  }
+  window.addEventListener('resize', updateIndicator)
+  if (typeof document !== 'undefined' && document.fonts?.ready) {
+    document.fonts.ready.then(updateIndicator).catch(() => {})
+  }
+})
+onBeforeUnmount(() => {
+  primaryRO?.disconnect()
+  window.removeEventListener('resize', updateIndicator)
+})
 
 function placeMenu() {
   const tr = triggerRef.value?.getBoundingClientRect()
@@ -56,7 +200,10 @@ function placeMenu() {
   menuStyle.value = { left: `${left}px`, top: `${tr.bottom + 8}px`, width: `${w}px` }
 }
 function cancelClose() {
-  if (leaveTimer) { clearTimeout(leaveTimer); leaveTimer = null }
+  if (leaveTimer) {
+    clearTimeout(leaveTimer)
+    leaveTimer = null
+  }
 }
 function scheduleClose() {
   cancelClose()
@@ -80,6 +227,7 @@ function onDocClick(e) {
   const inTrigger = triggerRef.value?.contains(e.target)
   const inMenu = menuRef.value?.contains(e.target)
   if (!inTrigger && !inMenu) closeDrop()
+  if (langOpen.value && !langRef.value?.contains(e.target)) closeLang()
   if (mobileOpen.value && navRef.value && !navRef.value.contains(e.target)) closeMobile()
 }
 function onViewportChange() {
@@ -87,32 +235,114 @@ function onViewportChange() {
   if (window.innerWidth > 760) closeMobile()
 }
 function onKeydown(e) {
-  if (e.key === 'Escape') { closeMobile(); closeDrop() }
+  if (e.key === 'Escape') {
+    closeMobile()
+    closeDrop()
+    closeLang()
+  }
 }
+
+// 返回顶部按钮（外圈显示当前阅读进度百分比）
+const showTop = ref(false)
+const scrollPercent = ref(0)
+const TOP_RING_RADIUS = 20
+const TOP_RING_LENGTH = 2 * Math.PI * TOP_RING_RADIUS
+const topRingOffset = computed(() => TOP_RING_LENGTH * (1 - scrollPercent.value / 100))
+let scrollRaf = 0
+function updateScrollState() {
+  scrollRaf = 0
+  const y = window.scrollY || document.documentElement.scrollTop || 0
+  const max = document.documentElement.scrollHeight - window.innerHeight
+  scrollPercent.value = max > 0 ? Math.min(100, Math.max(0, Math.round((y / max) * 100))) : 0
+  // 下滑约半屏后出现、回到首屏上部时隐藏；双阈值滞回避免临界来回闪烁。
+  // 不用严格一屏：首页等内容不足两屏时，滚到底也无法触发。
+  if (showTop.value) {
+    if (y < window.innerHeight * 0.3) showTop.value = false
+  } else if (y > window.innerHeight * 0.5) {
+    showTop.value = true
+  }
+}
+function onScroll() {
+  if (scrollRaf) return
+  scrollRaf = requestAnimationFrame(updateScrollState)
+}
+function backToTop() {
+  window.scrollTo({ top: 0, behavior: prefersReducedMotion() ? 'auto' : 'smooth' })
+}
+watch(
+  () => route.path,
+  () => nextTick(updateScrollState),
+)
+
 onMounted(() => {
   document.addEventListener('click', onDocClick)
   window.addEventListener('resize', onViewportChange)
   window.addEventListener('scroll', closeDrop, true)
   document.addEventListener('keydown', onKeydown)
+  window.addEventListener('scroll', onScroll, { passive: true })
+  window.addEventListener('resize', updateScrollState)
+  updateScrollState()
 })
 onBeforeUnmount(() => {
   cancelClose()
+  if (scrollRaf) cancelAnimationFrame(scrollRaf)
+  document.body.style.overflow = ''
   document.removeEventListener('click', onDocClick)
   window.removeEventListener('resize', onViewportChange)
   window.removeEventListener('scroll', closeDrop, true)
   document.removeEventListener('keydown', onKeydown)
+  window.removeEventListener('scroll', onScroll)
+  window.removeEventListener('resize', updateScrollState)
 })
-
-function switchLang() {
-  let path = route.path
-  if (lang.value === 'zh') path = '/en' + (path === '/' ? '' : path)
-  else path = path.replace(/^\/en/, '') || '/'
-  router.push(path)
-}
 </script>
 
 <template>
-  <nav ref="navRef" class="topnav">
+  <div
+    v-if="!isAdmin && banner"
+    class="site-banner"
+    :class="['banner-' + banner.level, 'banner-' + banner.type]"
+    role="status"
+  >
+    <div class="site-banner-inner">
+      <span class="site-banner-tag">
+        <AppIcon :name="banner.type === 'maintenance' ? 'pulse' : 'megaphone'" class="ico" />
+        {{ banner.type === 'maintenance' ? t.notice.maintenance : t.notice.notice }}
+      </span>
+      <div class="site-banner-text">
+        <strong v-if="banner.title">{{ banner.title }}</strong>
+        <span v-if="banner.body">{{ banner.body }}</span>
+        <template v-if="banner.link">
+          <router-link v-if="banner.link.startsWith('/')" :to="banner.link" class="site-banner-link">{{
+            t.notice.more
+          }}</router-link>
+          <a v-else :href="toGoUrl(banner.link)" target="_blank" rel="noopener noreferrer" class="site-banner-link">{{
+            t.notice.more
+          }}</a>
+        </template>
+      </div>
+      <button
+        v-if="banner.type === 'announcement'"
+        type="button"
+        class="site-banner-close"
+        :aria-label="t.notice.close"
+        @click="bannerDismissed = true"
+      >
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          width="15"
+          height="15"
+        >
+          <path d="M6 6l12 12M18 6 6 18" />
+        </svg>
+      </button>
+    </div>
+  </div>
+
+  <nav v-if="!isAdmin" ref="navRef" class="topnav">
     <div class="dock">
       <router-link class="brand" :to="prefix + '/'" aria-label="GH-Proxy">
         <svg class="brand-logo" viewBox="0 0 32 32" aria-hidden="true">
@@ -122,13 +352,28 @@ function switchLang() {
               <stop offset="1" stop-color="var(--brand-1)" />
             </linearGradient>
           </defs>
-          <rect x="2.5" y="2.5" width="27" height="27" rx="8" fill="var(--icon-bg)" stroke="url(#brandGrad)" stroke-width="1.6" />
+          <rect
+            x="2.5"
+            y="2.5"
+            width="27"
+            height="27"
+            rx="8"
+            fill="var(--icon-bg)"
+            stroke="url(#brandGrad)"
+            stroke-width="1.6"
+          />
           <path d="M17.2 7 11 17.4h4.1l-1.1 7.6L20.9 14.6h-4.1l.4-7.6z" fill="url(#brandGrad)" />
         </svg>
         <span class="brand-name">GH-Proxy</span>
       </router-link>
       <div class="topnav-links">
-        <router-link v-for="l in links" :key="l.to" :to="l.to">{{ l.label }}</router-link>
+        <div class="nav-primary" ref="primaryRef">
+          <span class="nav-indicator" :style="indicatorStyle" aria-hidden="true"></span>
+          <router-link v-for="l in links" :key="l.to" :to="l.to" :class="{ 'nav-api-link': l.api }">
+            <AppIcon v-if="l.api" name="code" class="ico nav-api-ico" />
+            {{ l.label }}
+          </router-link>
+        </div>
 
         <div class="nav-dropdown">
           <button
@@ -141,7 +386,18 @@ function switchLang() {
             :aria-expanded="dropOpen"
           >
             {{ t.nav.services }}
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="13" height="13" class="drop-caret" :class="{ up: dropOpen }">
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              width="13"
+              height="13"
+              class="drop-caret"
+              :class="{ up: dropOpen }"
+            >
               <path d="m6 9 6 6 6-6" />
             </svg>
           </button>
@@ -163,10 +419,8 @@ function switchLang() {
                   :class="{ active: normPath(s.to) === normPath(route.path) }"
                   @click="closeDrop"
                 >
-                  <span class="dd-icon">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" width="18" height="18">
-                      <path :d="serviceIcons[s.icon]" />
-                    </svg>
+                  <span class="dd-icon" :class="'dd-' + s.icon">
+                    <AppIcon :name="s.icon" class="ico" :class="'ic-' + s.icon" />
                   </span>
                   <span class="dd-text">
                     <span class="dd-title">{{ s.title }}</span>
@@ -178,28 +432,99 @@ function switchLang() {
           </Teleport>
         </div>
 
-        <div class="node-switch" role="group" :aria-label="t.nav.nodeLabel">
+        <div class="lang-select" ref="langRef">
           <button
-            v-for="n in NODES"
-            :key="n.id"
-            :class="{ on: nodeId === n.id }"
-            @click="setNode(n.id)"
-          >{{ n.label[lang] }}</button>
+            type="button"
+            class="lang-switch lang-trigger"
+            :class="{ on: langOpen }"
+            :aria-expanded="langOpen"
+            :aria-haspopup="listbox"
+            :aria-label="t.nav.lang"
+            @click="toggleLang"
+          >
+            <AppIcon name="globe" class="ico lang-globe" />
+            <span>{{ currentLang.label }}</span>
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              width="12"
+              height="12"
+              class="drop-caret"
+              :class="{ up: langOpen }"
+            >
+              <path d="m6 9 6 6 6-6" />
+            </svg>
+          </button>
+          <Transition name="drop">
+            <div v-if="langOpen" class="lang-menu" role="listbox" :aria-label="t.nav.lang">
+              <button
+                v-for="l in LANGS"
+                :key="l.code"
+                type="button"
+                class="lang-option"
+                :class="{ active: l.code === lang }"
+                role="option"
+                :aria-selected="l.code === lang"
+                @click="setLang(l.code)"
+              >
+                <span>{{ l.label }}</span>
+                <svg
+                  v-if="l.code === lang"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2.4"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  width="14"
+                  height="14"
+                  class="lang-check"
+                  aria-hidden="true"
+                >
+                  <path d="m5 12 4.2 4.2L19 6.5" />
+                </svg>
+              </button>
+            </div>
+          </Transition>
         </div>
-
-        <button class="lang-switch" @click="switchLang">{{ t.nav.lang }}</button>
         <button
           class="theme-switch"
           :title="isDark ? t.nav.themeDark : t.nav.themeLight"
           :aria-label="isDark ? t.nav.themeDark : t.nav.themeLight"
           @click="toggle"
         >
-          <svg v-if="isDark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" width="17" height="17">
+          <svg
+            v-if="isDark"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            width="17"
+            height="17"
+          >
             <path d="M21 12.8A9 9 0 1 1 11.2 3 7 7 0 0 0 21 12.8z" />
           </svg>
-          <svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" width="17" height="17">
+          <svg
+            v-else
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            width="17"
+            height="17"
+          >
             <circle cx="12" cy="12" r="4" />
-            <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
+            <path
+              d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"
+            />
           </svg>
         </button>
       </div>
@@ -210,12 +535,31 @@ function switchLang() {
         :aria-expanded="mobileOpen"
         aria-controls="mobile-menu"
         :aria-label="mobileOpen ? t.nav.closeMenu : t.nav.openMenu"
+        @pointerdown="blurActive"
         @click="toggleMobile"
       >
-        <svg v-if="!mobileOpen" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" width="20" height="20">
+        <svg
+          v-if="!mobileOpen"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          width="20"
+          height="20"
+        >
           <path d="M4 7h16M4 12h16M4 17h16" />
         </svg>
-        <svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" width="20" height="20">
+        <svg
+          v-else
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          width="20"
+          height="20"
+        >
           <path d="M6 6l12 12M18 6 6 18" />
         </svg>
       </button>
@@ -228,9 +572,12 @@ function switchLang() {
           :key="l.to"
           :to="l.to"
           class="m-link"
-          :class="{ active: normPath(l.to) === normPath(route.path) }"
+          :class="{ active: normPath(l.to) === normPath(route.path), 'm-api-link': l.api }"
           @click="closeMobile"
-        >{{ l.label }}</router-link>
+        >
+          <AppIcon v-if="l.api" name="code" class="ico nav-api-ico" />
+          <span>{{ l.label }}</span>
+        </router-link>
 
         <div class="m-group">{{ t.nav.services }}</div>
         <router-link
@@ -241,36 +588,73 @@ function switchLang() {
           :class="{ active: normPath(s.to) === normPath(route.path) }"
           @click="closeMobile"
         >
-          <span class="dd-icon">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" width="18" height="18">
-              <path :d="serviceIcons[s.icon]" />
-            </svg>
+          <span class="dd-icon" :class="'dd-' + s.icon">
+            <AppIcon :name="s.icon" class="ico" :class="'ic-' + s.icon" />
           </span>
           <span class="m-service-title">{{ s.title }}</span>
         </router-link>
 
         <div class="m-actions">
-          <div class="node-switch" role="group" :aria-label="t.nav.nodeLabel">
-            <button
-              v-for="n in NODES"
-              :key="n.id"
-              :class="{ on: nodeId === n.id }"
-              @click="setNode(n.id); closeMobile()"
-            >{{ n.label[lang] }}</button>
-          </div>
-          <button class="lang-switch" @click="switchLang">{{ t.nav.lang }}</button>
+          <label class="lang-mobile">
+            <AppIcon name="globe" class="ico lang-globe" />
+            <span class="sr-only">{{ t.nav.lang }}</span>
+            <select
+              class="lang-select-mobile"
+              :value="lang"
+              :aria-label="t.nav.lang"
+              @change="setLang($event.target.value)"
+            >
+              <option v-for="l in LANGS" :key="l.code" :value="l.code">{{ l.label }}</option>
+            </select>
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              width="13"
+              height="13"
+              class="lang-mobile-caret"
+              aria-hidden="true"
+            >
+              <path d="m6 9 6 6 6-6" />
+            </svg>
+          </label>
           <button
             class="theme-switch"
             :title="isDark ? t.nav.themeDark : t.nav.themeLight"
             :aria-label="isDark ? t.nav.themeDark : t.nav.themeLight"
             @click="toggle"
           >
-            <svg v-if="isDark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" width="17" height="17">
+            <svg
+              v-if="isDark"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              width="17"
+              height="17"
+            >
               <path d="M21 12.8A9 9 0 1 1 11.2 3 7 7 0 0 0 21 12.8z" />
             </svg>
-            <svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" width="17" height="17">
+            <svg
+              v-else
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              width="17"
+              height="17"
+            >
               <circle cx="12" cy="12" r="4" />
-              <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
+              <path
+                d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"
+              />
             </svg>
           </button>
         </div>
@@ -278,22 +662,53 @@ function switchLang() {
     </Transition>
   </nav>
 
-  <div class="app-shell">
-    <router-view />
+  <div class="app-shell" :class="{ 'admin-shell': isAdmin }">
+    <router-view v-slot="{ Component, route: viewRoute }">
+      <Transition name="page-slide" mode="out-in">
+        <component :is="Component" :key="viewRoute.path" />
+      </Transition>
+    </router-view>
   </div>
 
-  <footer class="footer">
+  <div v-if="!isAdmin" class="footer-ad-wrap">
+    <AdSlot slot="global_footer" />
+  </div>
+
+  <footer v-if="!isAdmin" class="footer">
     <nav class="footer-links" aria-label="Legal">
+      <router-link :to="prefix + '/status'">{{ t.status.title }}</router-link>
       <router-link :to="prefix + '/about'">{{ t.about.title }}</router-link>
       <router-link :to="prefix + '/terms'">{{ t.terms.title }}</router-link>
       <router-link :to="prefix + '/privacy'">{{ t.privacy.title }}</router-link>
-      <a class="footer-github" :href="REPO_URL" target="_blank" rel="noopener noreferrer">
-        <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true">
-          <path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z"/>
-        </svg>
+      <a class="footer-github" :href="toGoUrl(REPO_URL)" target="_blank" rel="noopener noreferrer">
+        <AppIcon name="github" class="ico footer-gh-ico" />
         {{ t.footerSource }}
       </a>
     </nav>
     <div class="footer-copy">{{ t.footer }}</div>
   </footer>
+
+  <Transition name="to-top">
+    <button
+      v-if="showTop && !mobileOpen && !isAdmin"
+      type="button"
+      class="to-top"
+      :title="t.nav.backTop"
+      :aria-label="`${t.nav.backTop} ${scrollPercent}%`"
+      @click="backToTop"
+    >
+      <svg class="to-top-ring" viewBox="0 0 46 46" width="46" height="46" aria-hidden="true">
+        <circle class="to-top-ring-track" cx="23" cy="23" :r="TOP_RING_RADIUS" />
+        <circle
+          class="to-top-ring-progress"
+          cx="23"
+          cy="23"
+          :r="TOP_RING_RADIUS"
+          :stroke-dasharray="TOP_RING_LENGTH"
+          :stroke-dashoffset="topRingOffset"
+        />
+      </svg>
+      <span class="to-top-percent">{{ scrollPercent }}<small>%</small></span>
+    </button>
+  </Transition>
 </template>

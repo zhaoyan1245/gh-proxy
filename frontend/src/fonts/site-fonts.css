@@ -1,0 +1,52 @@
+/* 站点可选字体（自托管 WOFF2 子集，版本：鸿蒙 2.400 / MiSans 2.000 / OPPO Sans 4.0）
+   页面只声明 @font-face，浏览器仅下载当前站点字体对应的两个字重。
+   子集均覆盖站点 8 种语言的静态 UI 用字；OPPO Sans 不含日文假名，缺失字符由系统字体兜底。
+   MiSans 与 OPPO Sans 均允许免费商用，OPPO 授权声明见 /fonts/oppo/LICENSE.txt。 */
+
+/* ---------- 鸿蒙 HarmonyOS Sans SC ---------- */
+@font-face {
+  font-family: 'HarmonyOS Sans SC';
+  src: url('/fonts/harmony/HarmonyOS_Sans_SC_Regular.woff2') format('woff2');
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'HarmonyOS Sans SC';
+  src: url('/fonts/harmony/HarmonyOS_Sans_SC_Bold.woff2') format('woff2');
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+}
+
+/* ---------- 小米 MiSans ---------- */
+@font-face {
+  font-family: 'MiSans';
+  src: url('/fonts/misans/MiSans-Regular.woff2') format('woff2');
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'MiSans';
+  src: url('/fonts/misans/MiSans-Bold.woff2') format('woff2');
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+}
+
+/* ---------- OPPO Sans 4.0 ---------- */
+@font-face {
+  font-family: 'OPPO Sans 4.0';
+  src: url('/fonts/oppo/OPPOSans4-Regular.woff2') format('woff2');
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'OPPO Sans 4.0';
+  src: url('/fonts/oppo/OPPOSans4-Bold.woff2') format('woff2');
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+}

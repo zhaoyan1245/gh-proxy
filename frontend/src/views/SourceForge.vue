@@ -3,6 +3,7 @@ import { ref, computed } from 'vue'
 import { useI18n } from '../i18n'
 import { useCopy } from '../composables/useCopy'
 import { useProxyNode } from '../composables/useProxyNode'
+import AppIcon from '../components/AppIcon.vue'
 
 const { t } = useI18n()
 const { nodeUrl } = useProxyNode()
@@ -101,7 +102,7 @@ function fmtNum(n) {
 <template>
   <div class="doc-main sf-page">
     <div class="doc-head">
-      <h1>{{ t.sf.title }}</h1>
+      <h1><AppIcon name="sourceforge" class="ico title-ico ic-sourceforge" />{{ t.sf.title }}</h1>
       <p class="sf-sub">{{ t.sf.subtitle }}</p>
     </div>
 
@@ -231,7 +232,7 @@ function fmtNum(n) {
 }
 .parse-card { margin-bottom: 18px; }
 .parse-head h2 { margin: 0 0 6px; font-size: 19px; color: var(--text-1); }
-.parse-head p { margin: 0 0 16px; color: var(--text-3); font-size: 13.5px; line-height: 1.7; }
+.parse-head p { margin: 0 0 16px; color: var(--text-3); font-size: 14px; line-height: 1.7; }
 
 .parse-row { display: flex; gap: 10px; flex-wrap: wrap; }
 .parse-input {
@@ -247,18 +248,18 @@ function fmtNum(n) {
 .parse-go:hover:not(:disabled) { filter: brightness(1.08); }
 .parse-go:disabled { opacity: .6; cursor: not-allowed; }
 
-.sf-error { margin-top: 14px; padding: 12px 14px; border-radius: 12px; background: rgba(255, 91, 91, .12); color: #ffb3b3; font-size: 13px; }
-.sf-rss-note { margin-top: 14px; padding: 11px 14px; border-radius: 12px; background: var(--chip-bg); border: 1px solid var(--border); color: var(--text-2); font-size: 12.5px; line-height: 1.7; }
+.sf-error { margin-top: 14px; padding: 12px 14px; border-radius: 12px; background: rgba(255, 91, 91, .12); color: #ffb3b3; font-size: 14px; }
+.sf-rss-note { margin-top: 14px; padding: 11px 14px; border-radius: 12px; background: var(--chip-bg); border: 1px solid var(--border); color: var(--text-2); font-size: 13px; line-height: 1.7; }
 
 .sf-browser { margin-top: 18px; }
 .crumbs { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
 .crumb {
-  font: inherit; font-size: 13px; padding: 6px 11px; border-radius: 999px; cursor: pointer;
+  font: inherit; font-size: 14px; padding: 6px 11px; border-radius: 999px; cursor: pointer;
   border: 1px solid var(--border); background: var(--chip-bg); color: var(--text-3); transition: .18s;
 }
 .crumb.on { color: var(--text-1); background: var(--active-bg); border-color: var(--brand-3); }
 .parent-btn {
-  display: inline-flex; align-items: center; gap: 6px; font: inherit; font-size: 12.5px; cursor: pointer;
+  display: inline-flex; align-items: center; gap: 6px; font: inherit; font-size: 13px; cursor: pointer;
   background: transparent; border: 1px solid var(--border); border-radius: 10px; color: var(--text-2);
   padding: 7px 11px; margin-bottom: 12px;
 }
@@ -270,7 +271,7 @@ function fmtNum(n) {
   padding: 12px 14px; border-top: 1px solid var(--divider);
 }
 .sf-row-head { border-top: none; background: var(--th-bg); }
-.sf-row-head > span { font-size: 12px; color: var(--text-3); }
+.sf-row-head > span { font-size: 13px; color: var(--text-3); }
 .c-name {
   display: flex; align-items: center; gap: 9px; min-width: 0; font: inherit; color: var(--text-1);
   background: transparent; border: none; cursor: pointer; text-align: left; padding: 0;
@@ -278,26 +279,26 @@ function fmtNum(n) {
 .c-name:disabled { cursor: default; }
 .c-name .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .c-name .tag {
-  font-style: normal; font-size: 11px; color: var(--text-3); background: var(--chip-bg);
+  font-style: normal; font-size: 12px; color: var(--text-3); background: var(--chip-bg);
   border: 1px solid var(--border); border-radius: 6px; padding: 2px 7px; flex-shrink: 0;
 }
-.c-size, .c-date, .c-dl { font-size: 12.5px; color: var(--text-2); }
+.c-size, .c-date, .c-dl { font-size: 13px; color: var(--text-2); }
 .c-date { font-variant-numeric: tabular-nums; }
 .c-act { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
 .dl-btn {
-  display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; text-decoration: none;
+  display: inline-flex; align-items: center; gap: 6px; font-size: 13px; text-decoration: none;
   background: var(--brand-1); color: #fff; border-radius: 10px; padding: 7px 12px; white-space: nowrap;
 }
 .dl-btn:hover { filter: brightness(1.08); }
 .cp-btn {
   background: var(--chip-bg); border: 1px solid var(--border); color: var(--text-1);
-  border-radius: 10px; padding: 7px 11px; font-size: 12px; cursor: pointer; white-space: nowrap;
+  border-radius: 10px; padding: 7px 11px; font-size: 13px; cursor: pointer; white-space: nowrap;
 }
 .cp-btn:hover { background: var(--hover-bg); }
 .open-link {
-  font: inherit; font-size: 12.5px; cursor: pointer; background: transparent; border: none; color: var(--brand-1);
+  font: inherit; font-size: 13px; cursor: pointer; background: transparent; border: none; color: var(--brand-1);
 }
-.sf-empty { color: var(--text-3); font-size: 13px; padding: 18px 4px; }
+.sf-empty { color: var(--text-3); font-size: 14px; padding: 18px 4px; }
 
 .sf-input {
   width: 100%; background: var(--input-bg); border: 1px solid var(--input-border);
@@ -307,7 +308,7 @@ function fmtNum(n) {
 .sf-input::placeholder { color: var(--text-3); }
 .sf-tabs { display: flex; gap: 8px; flex-wrap: wrap; margin: 14px 0 12px; }
 .sf-tabs button {
-  font: inherit; font-size: 13px; padding: 8px 13px; border-radius: 14px; cursor: pointer;
+  font: inherit; font-size: 14px; padding: 8px 13px; border-radius: 14px; cursor: pointer;
   border: 1px solid transparent; background: var(--chip-bg); color: var(--text-2); transition: .18s;
 }
 .sf-tabs button.on { color: var(--text-1); background: var(--active-bg); border-color: var(--brand-3); }
@@ -315,17 +316,17 @@ function fmtNum(n) {
   display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
   background: var(--pre-bg); border: 1px solid var(--code-border); border-radius: 12px; padding: 12px 14px;
 }
-.sf-out code { flex: 1; min-width: 220px; font-size: 13px; color: var(--text-1); word-break: break-all; }
+.sf-out code { flex: 1; min-width: 220px; font-size: 14px; color: var(--text-1); word-break: break-all; }
 .sf-copy {
   background: var(--chip-bg); border: 1px solid var(--border); color: var(--text-1);
-  border-radius: 10px; padding: 8px 13px; font-size: 12.5px; cursor: pointer; white-space: nowrap; transition: .18s;
+  border-radius: 10px; padding: 8px 13px; font-size: 13px; cursor: pointer; white-space: nowrap; transition: .18s;
 }
 .sf-copy:hover:not(:disabled) { background: var(--hover-bg); }
 .sf-copy:disabled { opacity: .5; cursor: not-allowed; }
 .sf-examples { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
-.sf-ex-label { font-size: 12.5px; color: var(--text-3); }
+.sf-ex-label { font-size: 13px; color: var(--text-3); }
 .sf-examples button {
-  font: inherit; font-size: 12.5px; padding: 6px 12px; border-radius: 999px; cursor: pointer;
+  font: inherit; font-size: 13px; padding: 6px 12px; border-radius: 999px; cursor: pointer;
   background: var(--chip-bg); border: 1px solid var(--border); color: var(--text-2); transition: .18s;
 }
 .sf-examples button:hover { background: var(--hover-bg); color: var(--text-1); }
@@ -333,7 +334,7 @@ function fmtNum(n) {
 .sf-notes h2 { font-size: 19px; margin: 0 0 10px; color: var(--text-1); }
 .sf-notes ul { color: var(--text-2); line-height: 1.9; padding-left: 20px; margin: 0 0 10px; }
 .sf-notes li { margin-bottom: 8px; }
-.sf-parse-note { color: var(--text-3); font-size: 12.5px; line-height: 1.8; margin: 0; }
+.sf-parse-note { color: var(--text-3); font-size: 13px; line-height: 1.8; margin: 0; }
 
 @media (max-width: 600px) {
   .sf-page { margin: 28px auto 44px; padding: 0 16px; }

@@ -6,7 +6,7 @@ ENV PORT=8080
 
 # 反代代码（静态站点 dist 由 compose 挂载，不打进镜像）
 COPY server ./server
-RUN mkdir -p /app/dist && chown node:node /app/dist
+RUN mkdir -p /app/dist /app/data && chown node:node /app/dist /app/data
 
 USER node
 EXPOSE 8080

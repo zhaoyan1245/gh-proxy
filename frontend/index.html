@@ -6,6 +6,28 @@
     <script>
       (function () {
         try {
+          var sf = document.documentElement.dataset.siteFont
+          if (sf !== 'harmony' && sf !== 'misans' && sf !== 'oppo') {
+            try { sf = localStorage.getItem('gh-site-font') } catch (e2) {}
+          }
+          if (sf !== 'harmony' && sf !== 'misans' && sf !== 'oppo') sf = 'harmony'
+          document.documentElement.dataset.siteFont = sf
+          var fontFiles = {
+            harmony: ['/fonts/harmony/HarmonyOS_Sans_SC_Regular.woff2', '/fonts/harmony/HarmonyOS_Sans_SC_Bold.woff2'],
+            misans: ['/fonts/misans/MiSans-Regular.woff2', '/fonts/misans/MiSans-Bold.woff2'],
+            oppo: ['/fonts/oppo/OPPOSans4-Regular.woff2', '/fonts/oppo/OPPOSans4-Bold.woff2']
+          }[sf]
+          fontFiles.forEach(function (href) {
+            var l = document.createElement('link')
+            l.rel = 'preload'
+            l.as = 'font'
+            l.type = 'font/woff2'
+            l.crossOrigin = 'anonymous'
+            l.href = href
+            document.head.appendChild(l)
+          })
+        } catch (e) {}
+        try {
           var t = localStorage.getItem('gh-theme')
           if (t !== 'light' && t !== 'dark') {
             t = (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) ? 'light' : 'dark'
@@ -23,7 +45,13 @@
     <meta name="robots" content="index, follow" />
     <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0e1c2e" />
     <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f2f7fc" />
+    <!-- 图标字体自托管：Font Awesome 6.7.2 子集随站点构建产物一起部署，不再请求外部 CDN -->
+    <link rel="stylesheet" href="/assets/font-awesome/6.7.2/css/fontawesome-subset.min.css" />
+    <link rel="icon" type="image/png" sizes="96x96" href="/favicon-96x96.png" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/favicon-192x192.png" />
+    <link rel="icon" type="image/x-icon" href="/favicon.ico" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
     <link rel="canonical" href="https://gh.gpt6666.org/" />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="GH-Proxy" />

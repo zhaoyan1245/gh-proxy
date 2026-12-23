@@ -7,6 +7,6 @@ export const REPO_URL = 'https://github.com/zhaoyan1245/gh-proxy'
 
 // 双加速节点：主站香港 VPS（直连上游）与 Cloudflare Worker 边缘节点
 export const NODES = [
-  { id: 'main', url: SITE_URL, label: { zh: '主站 VPS', en: 'Main VPS' } },
-  { id: 'edge', url: EDGE_URL, label: { zh: 'CF 边缘', en: 'CF Edge' } },
+  { id: 'main', url: SITE_URL, label: { zh: '主站 VPS', en: 'Main VPS', ja: 'メイン VPS', ar: 'VPS الرئيسي', th: 'VPS หลัก', es: 'VPS principal', fr: 'VPS principal', de: 'Haupt-VPS' } },
+  { id: 'edge', url: EDGE_URL, label: { zh: 'CF 边缘', en: 'CF Edge', ja: 'CF エッジ', ar: 'حافة CF', th: 'ขอบ CF', es: 'Borde CF', fr: 'Bord CF', de: 'CF-Edge' } },
 ]

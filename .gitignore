@@ -17,6 +17,8 @@ id_rsa*
 id_ed25519*
 
 # 日志与运行期数据
+admin-data/
+data/
 *.log
 logs/
 usage.json
